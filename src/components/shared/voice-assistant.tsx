@@ -48,6 +48,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   const mic = useRef<{ level: () => number; stop: () => void } | null>(null);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const req = useRef(0);
+  const session = useRef(0); // each start gets an id, so a stopped listener (React dev mounts twice) can never restart itself
   const room = useRef(onRoom);
   useEffect(() => { room.current = onRoom; });
 
@@ -95,10 +96,13 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   async function start() {
     if (!canListen || onRef.current) return;
     onRef.current = true; setOn(true); setError("");
+    const my = ++session.current;
     const begin = () => {
+      if (my !== session.current) return;
       stopRec.current = listenBrowser({
         onFinal, onInterim,
         onEnd: (err) => {
+          if (my !== session.current) return;
           if (onRef.current && RESTARTABLE.has(err)) return void setTimeout(begin, 150); // the browser stops after silence: keep going
           onRef.current = false; setOn(false); mic.current?.stop(); mic.current = null;
           if (err) setError(/not-allowed|service-not-allowed/.test(err) ? "Microphone is blocked. Allow it, then tap the orb." : `Microphone: ${err}`);
@@ -106,16 +110,17 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
       });
     };
     begin();
-    mic.current = await micLevel().catch(() => null);
+    const m = await micLevel().catch(() => null);
+    if (my === session.current) mic.current = m; else m?.stop();
   }
   function stop() {
-    onRef.current = false; setOn(false); stopRec.current(); mic.current?.stop(); mic.current = null;
+    session.current++; onRef.current = false; setOn(false); stopRec.current(); mic.current?.stop(); mic.current = null;
     req.current++; stopSpeaking(); sleep();
   }
 
   useEffect(() => {
     void start();
-    return () => { onRef.current = false; stopRec.current(); mic.current?.stop(); stopSpeaking(); clearTimeout(sleepTimer.current); };
+    return () => { session.current++; onRef.current = false; stopRec.current(); mic.current?.stop(); stopSpeaking(); clearTimeout(sleepTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start once per mount
   }, [canListen]);
 

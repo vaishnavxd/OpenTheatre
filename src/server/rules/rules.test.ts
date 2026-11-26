@@ -94,6 +94,7 @@ test("wake word: Tara and close mishearings, question after it", () => {
   assert.deepEqual(splitWake("Tara, how long has the tourniquet been on"), { woke: true, question: "how long has the tourniquet been on" });
   assert.deepEqual(splitWake("okay terra any allergies?"), { woke: true, question: "any allergies?" });
   assert.deepEqual(splitWake("Tara"), { woke: true, question: "" });
+  assert.deepEqual(splitWake("Sitara is he allergic"), { woke: true, question: "is he allergic" });
   assert.equal(splitWake("start the tourniquet").woke, false);
   assert.equal(splitWake("the guitar is loud").woke, false);
 });
