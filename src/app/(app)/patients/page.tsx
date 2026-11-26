@@ -105,16 +105,16 @@ export default function PatientsPage() {
   return (
     <div className="space-y-7 max-w-[1600px] mx-auto">
       <PageHeader
-        eyebrow="Clinical Registry"
+        eyebrow="Patients"
         title="Patients"
-        description="Patient cohort, active surgical admissions, allergy risk profiles, and assigned theatre teams."
+        description="Admitted and scheduled surgical patients, with allergies and assigned teams."
         actions={
           <div className="flex items-center gap-3">
             <Button variant="secondary" size="md" onClick={handleExportCSV} className="rounded-xl">
               <RxDownload className="h-4 w-4 mr-1.5" aria-hidden="true" />
               Export CSV
             </Button>
-            <ButtonLink href="/patients/new" size="md" variant="primary" className="rounded-xl font-bold shadow-md shadow-[#0059bb]/20">
+            <ButtonLink href="/patients/new" size="md" variant="primary" className="rounded-xl font-semibold">
               <RxPlus className="h-4 w-4 mr-1.5" aria-hidden="true" />
               Add Patient
             </ButtonLink>
@@ -123,10 +123,10 @@ export default function PatientsPage() {
       />
 
       {/* Search and Filters Bar */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-5">
+      <div className="rounded-xl bg-surface border border-line p-5">
         <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1">
-            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8e8a83]" />
+            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
             <Input
               value={query}
               onChange={(e) => {
@@ -139,8 +139,8 @@ export default function PatientsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5 text-xs text-[#8e8a83]">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83]">Status:</span>
+            <div className="flex items-center gap-1.5 text-xs text-ink-2">
+              <span className=" text-xs font-medium text-ink-2">Status:</span>
               <Select
                 value={status}
                 onChange={(e) => {
@@ -156,8 +156,8 @@ export default function PatientsPage() {
               </Select>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs text-[#8e8a83]">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83]">Sort:</span>
+            <div className="flex items-center gap-1.5 text-xs text-ink-2">
+              <span className=" text-xs font-medium text-ink-2">Sort:</span>
               <Select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortOption)}
@@ -174,7 +174,7 @@ export default function PatientsPage() {
       </div>
 
       {/* Patient Table */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] overflow-hidden">
+      <div className="rounded-xl bg-surface border border-line overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <THead>
@@ -200,46 +200,46 @@ export default function PatientsPage() {
                     <TD>
                       <Link
                         href={`/patients/${patient.id}`}
-                        className="font-semibold text-[#e8e3da] hover:text-[#0059bb] flex items-center gap-3"
+                        className="font-semibold text-ink hover:text-accent flex items-center gap-3"
                       >
                         <Avatar name={patient.name} size="sm" />
                         <div>
                           <span className="block font-sans">{patient.name}</span>
-                          <span className="font-mono text-[10px] text-[#65625c] tabular-nums font-normal">{patient.id}</span>
+                          <span className="font-mono text-[11px] text-ink-3 tabular-nums font-normal">{patient.id}</span>
                         </div>
                       </Link>
                       {patient.allergies.length > 0 && (
                         <div className="mt-1 flex items-center gap-1">
-                          <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#f26a4b]">
+                          <span className=" text-xs font-medium text-critical">
                             ⚠ {patient.allergies.length} {patient.allergies.length === 1 ? "Allergy" : "Allergies"}
                           </span>
                         </div>
                       )}
                     </TD>
-                    <TD className="text-[#8e8a83] tabular-nums font-mono text-xs">
+                    <TD className="text-ink-2 tabular-nums font-mono text-xs">
                       {ageFromDob(patient.dob)} yrs · {patient.gender} ({patient.bloodGroup})
                     </TD>
                     <TD>
                       {nextCase ? (
                         <div>
-                          <p className="font-medium text-[#e8e3da] text-xs truncate max-w-[200px] font-sans">{nextCase.procedure}</p>
-                          <p className="font-mono text-[10px] text-[#006670] mt-0.5">{nextCase.orRoom}</p>
+                          <p className="font-medium text-ink text-xs truncate max-w-[200px] font-sans">{nextCase.procedure}</p>
+                          <p className="font-mono text-[11px] text-accent mt-0.5">{nextCase.orRoom}</p>
                         </div>
                       ) : (
-                        <span className="text-[#65625c] text-xs font-sans">No active procedure</span>
+                        <span className="text-ink-3 text-xs font-sans">No active procedure</span>
                       )}
                     </TD>
-                    <TD className="text-[#8e8a83] text-xs font-sans">
+                    <TD className="text-ink-2 text-xs font-sans">
                       {nextCase?.surgeon ?? "Unassigned"}
                     </TD>
                     <TD>
                       {nextCase ? (
                         <div className="tabular-nums font-mono text-xs">
-                          <p className="text-[#e8e3da]">{formatDate(nextCase.scheduledAt)}</p>
-                          <p className="text-[11px] text-[#8e8a83]">{formatTime(nextCase.scheduledAt)}</p>
+                          <p className="text-ink">{formatDate(nextCase.scheduledAt)}</p>
+                          <p className="text-[11px] text-ink-2">{formatTime(nextCase.scheduledAt)}</p>
                         </div>
                       ) : (
-                        <span className="text-[#65625c] text-xs font-mono">—</span>
+                        <span className="text-ink-3 text-xs font-mono">—</span>
                       )}
                     </TD>
                     <TD>
@@ -289,13 +289,13 @@ export default function PatientsPage() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-[#28292e] px-6 py-4 text-xs text-[#8e8a83]">
+          <div className="flex items-center justify-between border-t border-line px-6 py-4 text-xs text-ink-2">
             <p className="font-sans">
-              Showing <span className="font-semibold text-[#e8e3da]">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span> to{" "}
-              <span className="font-semibold text-[#e8e3da]">
+              Showing <span className="font-semibold text-ink">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span> to{" "}
+              <span className="font-semibold text-ink">
                 {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}
               </span>{" "}
-              of <span className="font-semibold text-[#e8e3da]">{filtered.length}</span> patients
+              of <span className="font-semibold text-ink">{filtered.length}</span> patients
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -307,7 +307,7 @@ export default function PatientsPage() {
               >
                 <RxChevronLeft className="h-3.5 w-3.5 mr-1" /> Previous
               </Button>
-              <span className="px-2 font-mono font-bold text-[#e8e3da] tabular-nums">
+              <span className="px-2 font-mono font-semibold text-ink tabular-nums">
                 {currentPage} / {totalPages}
               </span>
               <Button

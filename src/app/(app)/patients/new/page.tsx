@@ -174,7 +174,7 @@ export default function NewPatientPage() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: Record<string, string> = {};
 
@@ -194,7 +194,7 @@ export default function NewPatientPage() {
       return;
     }
 
-    const created = addPatient({
+    const created = await addPatient({
       name: name.trim(),
       dob,
       gender,
@@ -233,6 +233,7 @@ export default function NewPatientPage() {
       pastSurgeries: [],
     });
 
+    if (!created) return;
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {}
@@ -251,7 +252,7 @@ export default function NewPatientPage() {
       <div className="flex items-center justify-between">
         <Link
           href="/patients"
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8e8a83] hover:text-[#e8e3da] transition-colors"
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-2 hover:text-ink transition-colors"
         >
           <RxArrowLeft className="h-3.5 w-3.5" /> Back to Patient List
         </Link>
@@ -266,17 +267,17 @@ export default function NewPatientPage() {
       </div>
 
       <PageHeader
-        eyebrow="Clinical Intake"
-        title="Patient Registration"
-        description="Enroll a surgical candidate with comprehensive medical history, verified allergies, and scheduled procedure details."
+        eyebrow="Patients"
+        title="Register a patient"
+        description="Add the history, allergies and planned procedure. The assistant uses this record during the case."
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Personal Information */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">1. Personal & Demographic Information</h3>
-            <p className="text-xs text-[#8e8a83]">Official identity details for theatre wristband and biometric matching.</p>
+            <h3 className="font-display text-xl text-ink">1. Personal & Demographic Information</h3>
+            <p className="text-xs text-ink-2">Official identity details for theatre wristband and biometric matching.</p>
           </div>
           <div className="space-y-4 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -288,7 +289,7 @@ export default function NewPatientPage() {
                     if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
                   }}
                   placeholder="e.g. Eleanor Vance"
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
 
@@ -300,19 +301,19 @@ export default function NewPatientPage() {
                     setDob(e.target.value);
                     if (errors.dob) setErrors((prev) => ({ ...prev, dob: "" }));
                   }}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
 
               <Field label="Calculated Age & Gender">
                 <div className="flex items-center gap-2">
-                  <div className="h-10 flex-1 flex items-center px-3.5 rounded-xl bg-[#141519] border border-[#28292e] text-xs text-[#e8e3da] font-mono">
+                  <div className="h-10 flex-1 flex items-center px-3.5 rounded-xl bg-inset border border-line text-xs text-ink font-mono">
                     {calculatedAge !== null ? `${calculatedAge} years` : "—"}
                   </div>
                   <Select
                     value={gender}
                     onChange={(e) => setGender(e.target.value as Gender)}
-                    className="w-28 h-10 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="w-28 h-10 text-xs bg-inset border-line text-ink"
                   >
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
@@ -331,7 +332,7 @@ export default function NewPatientPage() {
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: "" }));
                   }}
                   placeholder="+44 7911 123456"
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
 
@@ -344,7 +345,7 @@ export default function NewPatientPage() {
                     if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
                   }}
                   placeholder="e.vance@example.org"
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
 
@@ -353,7 +354,7 @@ export default function NewPatientPage() {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Street, City, Postal Code"
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
             </div>
@@ -361,10 +362,10 @@ export default function NewPatientPage() {
         </div>
 
         {/* Section 2: Medical Information */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-5">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-5">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">2. Clinical History & Medical Risk Profile</h3>
-            <p className="text-xs text-[#8e8a83]">Blood group, anaphylaxis warnings, pre-existing comorbidities, and active therapeutics.</p>
+            <h3 className="font-display text-xl text-ink">2. Clinical History & Medical Risk Profile</h3>
+            <p className="text-xs text-ink-2">Blood group, anaphylaxis warnings, pre-existing comorbidities, and active therapeutics.</p>
           </div>
           <div className="space-y-5 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -372,7 +373,7 @@ export default function NewPatientPage() {
                 <Select
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-                  className="font-mono font-bold text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="font-mono font-semibold text-xs bg-inset border-line text-ink"
                 >
                   <option value="A+">A Positive (A+)</option>
                   <option value="A-">A Negative (A-)</option>
@@ -391,21 +392,21 @@ export default function NewPatientPage() {
                     value={medicalHistory}
                     onChange={(e) => setMedicalHistory(e.target.value)}
                     placeholder="e.g. Hypertension 5 yrs; prior cholecystectomy without anesthetic incident."
-                    className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="bg-inset border-line text-ink"
                   />
                 </Field>
               </div>
             </div>
 
             {/* Allergies sub-section */}
-            <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-3">
+            <div className="rounded-xl bg-inset border border-line p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-semibold text-[#e8e3da] flex items-center gap-1.5">
-                    <RxExclamationTriangle className="text-[#f26a4b] h-3.5 w-3.5" />
+                  <h4 className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                    <RxExclamationTriangle className="text-critical h-3.5 w-3.5" />
                     Documented Allergies & Drug Reactions
                   </h4>
-                  <p className="text-[11px] text-[#8e8a83]">Critical for surgical prophylaxis & anesthesia.</p>
+                  <p className="text-[11px] text-ink-2">Critical for surgical prophylaxis & anesthesia.</p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={handleAddAllergy} className="h-7 text-xs">
                   <RxPlus className="mr-1" /> Add Allergy
@@ -413,7 +414,7 @@ export default function NewPatientPage() {
               </div>
 
               {allergies.map((allergy) => (
-                <div key={allergy.id} className="flex flex-wrap items-center gap-2 bg-[#18191d] p-2.5 rounded-xl border border-[#28292e]">
+                <div key={allergy.id} className="flex flex-wrap items-center gap-2 bg-surface p-2.5 rounded-xl border border-line">
                   <Input
                     value={allergy.allergen}
                     onChange={(e) => {
@@ -421,7 +422,7 @@ export default function NewPatientPage() {
                       setAllergies((prev) => prev.map((a) => (a.id === allergy.id ? { ...a, allergen: val } : a)));
                     }}
                     placeholder="Allergen (e.g. Penicillin, Latex)"
-                    className="flex-1 min-w-[140px] h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="flex-1 min-w-[140px] h-9 text-xs bg-inset border-line text-ink"
                   />
                   <Select
                     value={allergy.severity}
@@ -429,7 +430,7 @@ export default function NewPatientPage() {
                       const val = e.target.value as AllergySeverity;
                       setAllergies((prev) => prev.map((a) => (a.id === allergy.id ? { ...a, severity: val } : a)));
                     }}
-                    className="w-28 h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="w-28 h-9 text-xs bg-inset border-line text-ink"
                   >
                     <option value="mild">Mild</option>
                     <option value="moderate">Moderate</option>
@@ -442,29 +443,29 @@ export default function NewPatientPage() {
                       setAllergies((prev) => prev.map((a) => (a.id === allergy.id ? { ...a, reaction: val } : a)));
                     }}
                     placeholder="Observed Reaction"
-                    className="flex-1 min-w-[140px] h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="flex-1 min-w-[140px] h-9 text-xs bg-inset border-line text-ink"
                   />
                   <Button
                     variant="ghost"
                     size="icon"
                     onClick={() => handleRemoveAllergy(allergy.id)}
-                    className="h-9 w-9 text-[#f26a4b] hover:bg-[#f26a4b]/10"
+                    className="h-9 w-9 text-critical hover:bg-critical/10"
                   >
                     <RxTrash className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               ))}
               {allergies.length === 0 && (
-                <p className="text-xs text-[#8e8a83] italic py-1">No known drug allergies reported.</p>
+                <p className="text-xs text-ink-2 italic py-1">No known drug allergies reported.</p>
               )}
             </div>
 
             {/* Current Medications sub-section */}
-            <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-3">
+            <div className="rounded-xl bg-inset border border-line p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-semibold text-[#e8e3da]">Current Medications</h4>
-                  <p className="text-[11px] text-[#8e8a83]">Therapeutics being taken prior to surgery admission.</p>
+                  <h4 className="text-xs font-semibold text-ink">Current Medications</h4>
+                  <p className="text-[11px] text-ink-2">Therapeutics being taken prior to surgery admission.</p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={handleAddMedication} className="h-7 text-xs">
                   <RxPlus className="mr-1" /> Add Medication
@@ -472,7 +473,7 @@ export default function NewPatientPage() {
               </div>
 
               {medications.map((med) => (
-                <div key={med.id} className="flex flex-wrap items-center gap-2 bg-[#18191d] p-2.5 rounded-xl border border-[#28292e]">
+                <div key={med.id} className="flex flex-wrap items-center gap-2 bg-surface p-2.5 rounded-xl border border-line">
                   <Input
                     value={med.name}
                     onChange={(e) => {
@@ -480,7 +481,7 @@ export default function NewPatientPage() {
                       setMedications((prev) => prev.map((m) => (m.id === med.id ? { ...m, name: val } : m)));
                     }}
                     placeholder="Medication Name (e.g. Amlodipine)"
-                    className="flex-1 min-w-[140px] h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="flex-1 min-w-[140px] h-9 text-xs bg-inset border-line text-ink"
                   />
                   <Input
                     value={med.dose}
@@ -489,7 +490,7 @@ export default function NewPatientPage() {
                       setMedications((prev) => prev.map((m) => (m.id === med.id ? { ...m, dose: val } : m)));
                     }}
                     placeholder="Dose (e.g. 5 mg)"
-                    className="w-24 h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="w-24 h-9 text-xs bg-inset border-line text-ink"
                   />
                   <Input
                     value={med.frequency}
@@ -498,30 +499,30 @@ export default function NewPatientPage() {
                       setMedications((prev) => prev.map((m) => (m.id === med.id ? { ...m, frequency: val } : m)));
                     }}
                     placeholder="Frequency"
-                    className="w-28 h-9 text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="w-28 h-9 text-xs bg-inset border-line text-ink"
                   />
                   <Button
                     variant="ghost"
                     size="icon"
                     onClick={() => handleRemoveMedication(med.id)}
-                    className="h-9 w-9 text-[#f26a4b] hover:bg-[#f26a4b]/10"
+                    className="h-9 w-9 text-critical hover:bg-critical/10"
                   >
                     <RxTrash className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               ))}
               {medications.length === 0 && (
-                <p className="text-xs text-[#8e8a83] italic py-1">No chronic medications documented.</p>
+                <p className="text-xs text-ink-2 italic py-1">No chronic medications documented.</p>
               )}
             </div>
           </div>
         </div>
 
         {/* Section 3: Surgical Information */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">3. Surgical Intent & Department Assignment</h3>
-            <p className="text-xs text-[#8e8a83]">Initial procedure booking details and consultant assignment.</p>
+            <h3 className="font-display text-xl text-ink">3. Surgical Intent & Department Assignment</h3>
+            <p className="text-xs text-ink-2">Initial procedure booking details and consultant assignment.</p>
           </div>
           <div className="space-y-4 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -533,7 +534,7 @@ export default function NewPatientPage() {
                     if (errors.procedure) setErrors((prev) => ({ ...prev, procedure: "" }));
                   }}
                   placeholder="e.g. Right Total Knee Arthroplasty"
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 />
               </Field>
 
@@ -541,7 +542,7 @@ export default function NewPatientPage() {
                 <Select
                   value={surgeon}
                   onChange={(e) => setSurgeon(e.target.value)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="Dr. Amina Haddad">Dr. Amina Haddad (Consultant Orthopaedic)</option>
                   <option value="Mr. Ronald Miller">Mr. Ronald Miller (Consultant General)</option>
@@ -556,7 +557,7 @@ export default function NewPatientPage() {
                 <Select
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="General & Orthopaedic Surgery">General & Orthopaedic Surgery</option>
                   <option value="Vascular & Endovascular">Vascular & Endovascular</option>
@@ -569,7 +570,7 @@ export default function NewPatientPage() {
                 <Select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as any)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="Routine">Routine Elective</option>
                   <option value="Urgent">Urgent Priority (Next 48 hrs)</option>
@@ -578,7 +579,7 @@ export default function NewPatientPage() {
               </Field>
 
               <Field label="Initial Admission Status">
-                <div className="h-10 flex items-center px-3.5 rounded-xl bg-[#141519] border border-[#28292e] text-xs text-[#006670] font-medium font-mono">
+                <div className="h-10 flex items-center px-3.5 rounded-xl bg-inset border border-line text-xs text-accent font-medium font-mono">
                   Direct Inpatient Admission
                 </div>
               </Field>
@@ -590,7 +591,7 @@ export default function NewPatientPage() {
                 onChange={(e) => setSurgicalNotes(e.target.value)}
                 placeholder="Include implant requirements, anatomical anomalies, blood crossmatch requests, or specific positioning needs..."
                 rows={3}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
           </div>
@@ -633,8 +634,8 @@ export default function NewPatientPage() {
           </div>
         }
       >
-        <p className="text-xs text-[#8e8a83]">
-          If you want to continue later, click <strong className="text-[#e8e3da]">Keep Editing</strong> and then click <strong className="text-[#e8e3da]">Save Draft</strong>.
+        <p className="text-xs text-ink-2">
+          If you want to continue later, click <strong className="text-ink">Keep Editing</strong> and then click <strong className="text-ink">Save Draft</strong>.
         </p>
       </Dialog>
     </div>

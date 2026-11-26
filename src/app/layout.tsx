@@ -4,11 +4,11 @@ import { AppProviders } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "OT Copilot · Intraoperative Surgical Console",
+    default: "OT Copilot · Theatre console",
     template: "%s · OT Copilot",
   },
   description:
-    "Real-time intraoperative workflow monitoring, milestone verification, and structured operative documentation for surgical teams.",
+    "An operating theatre assistant that knows the patient and the plan, follows the procedure, answers the team’s questions and drafts the operative note.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

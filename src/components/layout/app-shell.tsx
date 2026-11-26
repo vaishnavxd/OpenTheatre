@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#101114] text-[#e8e3da] selection:bg-[#0059bb] selection:text-white">
+    <div className="min-h-screen bg-canvas text-ink selection:bg-accent selection:text-white">
       {/* Desktop Persistent Sidebar */}
       <aside
         className={cn(

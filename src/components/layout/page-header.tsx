@@ -26,20 +26,19 @@ export function PageHeader({
       <div className="min-w-0">
         {eyebrow && (
           <div className="mb-2 inline-flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-[#006670]" />
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-[#006670]">
+                        <p className="text-[13px] font-medium text-ink-2">
               {eyebrow}
             </p>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h1 className="text-3xl md:text-4xl font-newsreader italic text-[#e8e3da] font-normal tracking-tight">
+          <h1 className="text-2xl md:text-[28px] font-display text-ink font-semibold leading-tight">
             {title}
           </h1>
           {meta}
         </div>
         {description && (
-          <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#8e8a83] font-sans">
+          <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink-2">
             {description}
           </p>
         )}

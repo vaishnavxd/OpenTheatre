@@ -112,6 +112,7 @@ export function CategoryBadge({ category }: { category: EventCategory }) {
     protocol_deviation: <RxExclamationTriangle className="h-3 w-3" />,
     unexpected: <RxLightningBolt className="h-3 w-3" />,
     duration: <RxClock className="h-3 w-3" />,
+    device: <RxScissors className="h-3 w-3" />,
   };
 
   const variants: Record<EventCategory, BadgeVariant> = {
@@ -127,6 +128,7 @@ export function CategoryBadge({ category }: { category: EventCategory }) {
     protocol_deviation: "warning",
     unexpected: "danger",
     duration: "neutral",
+    device: "teal",
   };
 
   return (

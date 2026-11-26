@@ -6,9 +6,18 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test src/server/rules/rules.test.ts",
+    "fetch:video": "node scripts/fetch-demo-video.mjs",
+    "camera": "python scripts/camera/server.py data/camera/demo.ogv 8765",
+    "start:offline": "node scripts/start-offline.mjs",
+    "accuracy": "node scripts/accuracy.mjs",
+    "dev:lan": "next dev -H 0.0.0.0"
   },
   "dependencies": {
+    "animejs": "^4.5.0",
+    "lucide-react": "^1.78.0",
+    "motion": "^12.43.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -20,7 +29,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

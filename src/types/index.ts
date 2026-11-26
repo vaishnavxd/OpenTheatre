@@ -72,6 +72,8 @@ export interface Patient {
   pastSurgeries: PastSurgery[];
   documents: PatientDocument[];
   aiBriefing?: AiBriefing;
+  weightKg?: number;
+  mrn?: string;
   updatedAt: string;
 }
 
@@ -90,6 +92,8 @@ export interface ChecklistItem {
   label: string;
   completed: boolean;
   required: boolean;
+  doneBy?: string;
+  doneAt?: string;
 }
 
 export interface SurgicalCase {
@@ -113,6 +117,10 @@ export interface SurgicalCase {
   estimatedDurationMinutes?: number;
   priority?: CasePriority;
   anesthesiaType?: string;
+  planSteps?: string[];
+  plan?: CasePlan;
+  stepIndex?: number;
+  readiness?: Readiness;
 }
 
 export type EventCategory =
@@ -127,9 +135,10 @@ export type EventCategory =
   | "surgical_milestone"
   | "medication_administered"
   | "implant_placed"
-  | "protocol_deviation";
+  | "protocol_deviation"
+  | "device";
 
-export type EventSource = "audio" | "visual" | "video" | "manual" | "telemetry";
+export type EventSource = "audio" | "visual" | "video" | "manual" | "telemetry" | "label" | "system";
 
 export type EventStatus = "pending" | "confirmed" | "rejected";
 
@@ -147,6 +156,11 @@ export interface SurgicalEvent {
   verifiedBy?: string;
   verifiedAt?: string;
   notes?: string;
+  payload?: EventPayload;
+  createdBy?: string;
+  revision?: number;
+  rejectReason?: string;
+  alertIds?: string[];
 }
 
 export type DocumentationStatus = "draft" | "in_review" | "approved";
@@ -155,6 +169,7 @@ export interface NoteSection {
   id: string;
   title: string;
   content: string;
+  sourceEventIds?: string[];
 }
 
 export interface OperativeNote {
@@ -168,6 +183,8 @@ export interface OperativeNote {
   approvedBy?: string;
   approvedAt?: string;
   author?: string;
+  checkFlags?: NoteFlag[];
+  generatedAt?: string;
 }
 
 export interface SessionUser {
@@ -244,6 +261,7 @@ export interface NewEventInput {
 }
 
 export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
+  device: "Device",
   instrument_request: "Instrument Request",
   instrument_usage: "Instrument Usage",
   medication: "Medication Administered",
@@ -287,3 +305,129 @@ export const CHECKLIST_TEMPLATE: ReadonlyArray<{ id: string; label: string; requ
   { id: "anesthesia", label: "Anesthesia plan reviewed", required: true },
   { id: "site", label: "Surgical site verification", required: true },
 ];
+
+// ---- Backend types (docs/backend/01-data-model.md) ----
+export type MedicineUnit = "mg" | "g" | "mcg" | "units" | "ml";
+export type MedicineRoute = "IV" | "IM" | "SC" | "PO" | "topical" | "intra-articular" | "intrathecal";
+export interface PlannedMedicine {
+  name: string; // generic, lowercase: "vancomycin"
+  dose: number;
+  unit: MedicineUnit;
+  route: MedicineRoute;
+  timing: "pre_incision" | "intra_op" | "post_op";
+  note?: string;
+}
+export type ImplantComponent = "femoral" | "tibial" | "insert" | "patella";
+export interface PlannedImplant {
+  component: ImplantComponent;
+  size: string; // "5" or "10 mm"
+  manufacturer?: string;
+  ref?: string;
+}
+export interface CasePlan {
+  steps: string[];
+  medicines: PlannedMedicine[];
+  implants: PlannedImplant[];
+  instruments: string[];
+  tourniquetPressure?: number;
+  tourniquetLimitMin: number;
+}
+export interface Readiness {
+  state: "ready" | "blocked";
+  reasons: string[];
+}
+export interface EventPayload {
+  drug?: string;
+  dose?: number;
+  unit?: MedicineUnit;
+  route?: MedicineRoute;
+  component?: ImplantComponent;
+  size?: string;
+  lot?: string;
+  ref?: string;
+  expiry?: string;
+  timer?: { kind: TimerKind; action: "start" | "stop" };
+  step?: string;
+  deviationReason?: string;
+}
+export type TimerKind = "anaesthesia" | "incision" | "tourniquet";
+export interface CaseTimer {
+  id: number;
+  caseId: string;
+  kind: TimerKind;
+  startedAt: string;
+  stoppedAt?: string;
+}
+export interface ClockState {
+  anchorReal: number;
+  anchorDemo: number;
+  speed: number;
+}
+export type AlertSeverity = "info" | "warning" | "critical";
+export type AlertRule =
+  | "allergy" | "drug_unknown" | "dose_range" | "plan_drug" | "plan_implant" | "implant_expiry"
+  | "antibiotic_timing" | "antibiotic_redose" | "tourniquet_time" | "readiness";
+export interface Alert {
+  id: string;
+  caseId: string;
+  rule: AlertRule;
+  severity: AlertSeverity;
+  title: string;
+  detail: string;
+  eventId?: string;
+  status: "open" | "acknowledged" | "resolved";
+  needsReason: boolean;
+  ackBy?: string;
+  ackAt?: string;
+  ackReason?: string;
+  createdAt: string;
+  dedupeKey?: string;
+}
+export interface WhoChecklist {
+  caseId: string;
+  kind: "time_out" | "sign_out";
+  answers: Record<string, { value: boolean | string; by: string; at: string }>;
+  completedBy?: string;
+  completedAt?: string;
+}
+export interface NoteFlag {
+  sectionId: string;
+  text: string;
+  problem: string;
+  resolved: boolean;
+  resolvedReason?: string;
+}
+export type ActorRole = "surgeon" | "anaesthetist" | "scrub_nurse" | "circulating_nurse" | "admin";
+export interface Actor {
+  name: string;
+  role: ActorRole;
+}
+export interface AppState {
+  rev: number;
+  now: string;
+  clock: ClockState;
+  patients: Patient[];
+  rooms: OrRoom[];
+  cases: SurgicalCase[];
+  events: SurgicalEvent[];
+  alerts: Alert[];
+  timers: CaseTimer[];
+  checklists: WhoChecklist[];
+  notes: OperativeNote[];
+  notifications: AppNotification[];
+  aiMode: "live" | "demo";
+  aiError?: { at: string; kind: string; error: string };
+}
+
+export interface AiSource {
+  kind: "patient" | "plan" | "event" | "timer" | "checklist";
+  id: string;
+  label: string;
+}
+export interface AskResult {
+  answer: string;
+  spoken: string;
+  found: boolean;
+  sources: AiSource[];
+  ms: number;
+}

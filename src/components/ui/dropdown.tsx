@@ -53,7 +53,7 @@ export function Dropdown({
         <div
           role="menu"
           className={cn(
-            "absolute top-full z-50 mt-2 min-w-56 overflow-hidden rounded-2xl bg-[#18191d] border border-[#28292e] p-1.5 shadow-2xl backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150",
+            "absolute top-full z-50 mt-2 min-w-56 overflow-hidden rounded-xl bg-surface border border-line p-1.5 shadow-2xl backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150",
             align === "right" ? "right-0" : "left-0",
             panelClassName,
           )}
@@ -85,8 +85,8 @@ export function DropdownItem({
       className={cn(
         "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors text-left",
         destructive
-          ? "text-[#f26a4b] hover:bg-[#f26a4b]/15"
-          : "text-[#e8e3da] hover:bg-[#202127]",
+          ? "text-critical hover:bg-critical/15"
+          : "text-ink hover:bg-elevated",
         className,
       )}
     >
@@ -103,12 +103,12 @@ export function DropdownLabel({
   className?: string;
 }) {
   return (
-    <div className={cn("px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#8e8a83]", className)}>
+    <div className={cn("px-3 py-1.5 text-xs font-medium text-ink-2", className)}>
       {children}
     </div>
   );
 }
 
 export function DropdownSeparator({ className }: { className?: string }) {
-  return <div role="separator" className={cn("my-1 h-px bg-[#28292e]", className)} />;
+  return <div role="separator" className={cn("my-1 h-px bg-line", className)} />;
 }

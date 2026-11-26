@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-2xl bg-[#18191d] border border-[#28292e] shadow-xs overflow-hidden",
+        "rounded-xl bg-surface border border-line overflow-hidden",
         className,
       )}
       {...props}
@@ -32,16 +32,16 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-b border-[#28292e] px-6 py-4",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4",
         className,
       )}
     >
       <div className="min-w-0">
-        <h2 className="text-[16px] font-semibold text-[#e8e3da] leading-tight">
+        <h2 className="text-[15px] font-semibold text-ink leading-tight">
           {title}
         </h2>
         {description && (
-          <p className="mt-1 text-xs text-[#8e8a83] leading-normal">
+          <p className="mt-1 text-xs text-ink-2 leading-normal">
             {description}
           </p>
         )}
@@ -57,7 +57,7 @@ export function CardContent({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("p-6", className)} {...props}>
+    <div className={cn("p-5", className)} {...props}>
       {children}
     </div>
   );
@@ -71,7 +71,7 @@ export function CardFooter({
   return (
     <div
       className={cn(
-        "flex items-center justify-between border-t border-[#28292e] px-6 py-3.5 text-xs text-[#8e8a83]",
+        "flex items-center justify-between border-t border-line px-5 py-3 text-xs text-ink-2",
         className,
       )}
       {...props}

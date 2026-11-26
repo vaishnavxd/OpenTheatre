@@ -88,9 +88,9 @@ export default function DocumentationPage() {
   return (
     <div className="space-y-8 max-w-[1600px] mx-auto">
       <PageHeader
-        eyebrow="Clinical Documentation"
-        title="Operative Documentation"
-        description="Structured 11-section operative notes synthesized from verified theatre events and signed by attending consultant surgeons."
+        eyebrow="Records"
+        title="Operative notes"
+        description="Draft notes are built from confirmed theatre events. Review each one, correct anything that is wrong, and sign it off."
         actions={
           <ButtonLink href="/surgical-cases" variant="secondary" size="md" className="rounded-xl">
             <RxReader className="mr-1.5" /> All Surgical Cases
@@ -131,10 +131,10 @@ export default function DocumentationPage() {
       </div>
 
       {/* Multi-Filter Bar */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-5 space-y-4">
+      <div className="rounded-xl bg-surface border border-line p-5 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8e8a83]" />
+            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-2" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -168,9 +168,9 @@ export default function DocumentationPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between border-t border-[#28292e] pt-3 text-xs text-[#8e8a83]">
+        <div className="flex flex-wrap items-center justify-between border-t border-line pt-3 text-xs text-ink-2">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83]">Filter Case:</span>
+            <span className=" text-xs font-medium text-ink-2">Filter Case:</span>
             <Select
               value={caseFilter}
               onChange={(e) => setCaseFilter(e.target.value)}
@@ -185,14 +185,14 @@ export default function DocumentationPage() {
             </Select>
           </div>
 
-          <span className="font-mono text-[10px] text-[#65625c] tabular-nums">
+          <span className="font-mono text-[11px] text-ink-3 tabular-nums">
             Showing {rows.length} operative records
           </span>
         </div>
       </div>
 
       {/* Documents Table */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] overflow-hidden">
+      <div className="rounded-xl bg-surface border border-line overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <THead>
@@ -212,41 +212,41 @@ export default function DocumentationPage() {
               {rows.map(({ surgicalCase, note, patient, docType, complete }) => (
                 <TR key={surgicalCase.id}>
                   <TD>
-                    <span className="font-mono font-bold text-xs text-[#0059bb] block">
+                    <span className="font-mono font-semibold text-xs text-accent block">
                       {surgicalCase.id}
                     </span>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">{surgicalCase.orRoom}</span>
+                    <span className=" text-xs text-ink-2">{surgicalCase.orRoom}</span>
                   </TD>
                   <TD>
                     <Link
                       href={`/patients/${surgicalCase.patientId}`}
-                      className="font-semibold text-[#e8e3da] hover:text-[#0059bb] transition-colors font-sans"
+                      className="font-semibold text-ink hover:text-accent transition-colors font-sans"
                     >
                       {patient?.name ?? surgicalCase.patientId}
                     </Link>
-                    <div className="font-mono text-[10px] text-[#65625c] tabular-nums">{surgicalCase.patientId}</div>
+                    <div className="font-mono text-[11px] text-ink-3 tabular-nums">{surgicalCase.patientId}</div>
                   </TD>
                   <TD>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83] font-bold">{docType}</span>
+                    <span className=" text-xs text-ink-2 font-medium">{docType}</span>
                   </TD>
                   <TD>
-                    <span className="text-xs font-semibold text-[#e8e3da] block max-w-[200px] truncate font-sans">
+                    <span className="text-xs font-semibold text-ink block max-w-[200px] truncate font-sans">
                       {surgicalCase.procedure}
                     </span>
                   </TD>
-                  <TD className="text-[#8e8a83] text-xs font-sans">
+                  <TD className="text-ink-2 text-xs font-sans">
                     {note?.author ?? surgicalCase.surgeon}
                   </TD>
                   <TD>
                     <div className="w-28 space-y-1.5">
-                      <div className="flex justify-between font-mono text-[9px] tabular-nums text-[#8e8a83]">
+                      <div className="flex justify-between font-mono text-[11px] tabular-nums text-ink-2">
                         <span>{complete}%</span>
                         <span>{note ? `${note.sections.filter(s => s.content.trim()).length}/11` : "0/11"}</span>
                       </div>
                       <Progress value={complete} className="h-1.5" tone={complete === 100 ? "teal" : "warning"} />
                     </div>
                   </TD>
-                  <TD className="text-xs text-[#8e8a83] tabular-nums font-mono">
+                  <TD className="text-xs text-ink-2 tabular-nums font-mono">
                     {note?.updatedAt ? formatDateTime(note.updatedAt) : formatDate(surgicalCase.scheduledAt)}
                   </TD>
                   <TD>
@@ -257,7 +257,7 @@ export default function DocumentationPage() {
                       href={`/documentation/${surgicalCase.id}`}
                       variant="primary"
                       size="sm"
-                      className="h-8 px-3.5 rounded-xl text-xs font-bold"
+                      className="h-8 px-3.5 rounded-xl text-xs font-semibold"
                     >
                       Open Editor
                     </ButtonLink>

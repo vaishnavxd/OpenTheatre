@@ -20,15 +20,15 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const toneStyles: Record<ToastTone, string> = {
-  success: "border-[#10B981]/40 text-[#F3F4F6]",
-  error: "border-[#EF4444]/40 text-[#F3F4F6]",
-  info: "border-[#2563EB]/40 text-[#F3F4F6]",
+  success: "border-ok/40 text-ink",
+  error: "border-critical/40 text-ink",
+  info: "border-accent/40 text-ink",
 };
 
 const toneIcons: Record<ToastTone, React.ReactNode> = {
-  success: <RxCheckCircled className="h-4 w-4 shrink-0 text-[#10B981]" aria-hidden="true" />,
-  error: <RxExclamationTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" aria-hidden="true" />,
-  info: <RxInfoCircled className="h-4 w-4 shrink-0 text-[#2563EB]" aria-hidden="true" />,
+  success: <RxCheckCircled className="h-4 w-4 shrink-0 text-ok" aria-hidden="true" />,
+  error: <RxExclamationTriangle className="h-4 w-4 shrink-0 text-critical" aria-hidden="true" />,
+  info: <RxInfoCircled className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />,
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -64,19 +64,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={item.id}
             role="status"
             className={cn(
-              "pointer-events-auto flex items-start gap-3 rounded-lg bg-[#151821] p-3.5 shadow-2xl border",
+              "pointer-events-auto flex items-start gap-3 rounded-lg bg-inset p-3.5 shadow-2xl border",
               toneStyles[item.tone],
             )}
           >
             {toneIcons[item.tone]}
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium text-[#F3F4F6]">{item.title}</p>
-              {item.description && <p className="mt-0.5 text-xs text-[#9CA3AF]">{item.description}</p>}
+              <p className="text-[13px] font-medium text-ink">{item.title}</p>
+              {item.description && <p className="mt-0.5 text-xs text-ink-2">{item.description}</p>}
             </div>
             <button
               type="button"
               aria-label="Dismiss notification"
-              className="rounded p-1 text-[#9CA3AF] hover:bg-[#1D212E] hover:text-[#F3F4F6]"
+              className="rounded p-1 text-ink-2 hover:bg-surface hover:text-ink"
               onClick={() => remove(item.id)}
             >
               <RxCross2 className="h-3.5 w-3.5" aria-hidden="true" />

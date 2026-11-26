@@ -1,485 +1,214 @@
 "use client";
 
+// Client side of the backend. Same hook as before (useAppData), but the data lives on the server:
+// every screen shows the latest snapshot from GET /api/state and refetches when the server says something changed.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import {
-  seedCases,
-  seedEvents,
-  seedNotes,
-  seedNotifications,
-  seedPatients,
-  seedRooms,
-  SESSION_USER,
-} from "@/lib/mock-data";
-import { CHECKLIST_TEMPLATE } from "@/types";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import { SESSION_USER } from "@/lib/mock-data";
+import { useLive } from "@/lib/use-live";
 import type {
-  AppNotification,
-  DocumentationStatus,
-  EventStatus,
-  NewCaseInput,
-  NewEventInput,
-  NewPatientInput,
-  OperativeNote,
-  OrRoom,
-  Patient,
-  SessionUser,
-  SurgicalCase,
-  SurgicalEvent,
+  Alert, AppNotification, AppState, CasePlan, CaseTimer, ClockState, DocumentationStatus, EventStatus, NewCaseInput,
+  NewEventInput, NewPatientInput, OperativeNote, OrRoom, Patient, SessionUser, SurgicalCase, SurgicalEvent, TimerKind, WhoChecklist,
 } from "@/types";
 
-const STORAGE_KEY = "ot-copilot-demo-v1";
+type Override = { reason: string };
 
-interface PersistedState {
+interface AppDataValue {
+  hydrated: boolean;
+  online: boolean;
+  now: Date;
+  clock: ClockState;
+  /** Demo time right now, computed from the last snapshot (not from this device's clock, so phone and laptop agree). */
+  demoNow: () => Date;
+  aiMode: "live" | "demo";
+  aiError?: AppState["aiError"];
+  user: SessionUser;
   patients: Patient[];
   cases: SurgicalCase[];
   events: SurgicalEvent[];
   notes: OperativeNote[];
   notifications: AppNotification[];
   rooms: OrRoom[];
-}
-
-interface AppDataValue extends PersistedState {
-  hydrated: boolean;
-  user: SessionUser;
-  addPatient: (input: NewPatientInput) => Patient;
-  updatePatient: (id: string, patch: Partial<Patient>) => void;
-  addCase: (input: NewCaseInput) => SurgicalCase;
-  updateCase: (id: string, patch: Partial<SurgicalCase>) => void;
-  toggleChecklistItem: (caseId: string, itemId: string) => void;
-  startSession: (caseId: string) => void;
-  endSession: (caseId: string) => void;
-  addEvent: (input: NewEventInput) => SurgicalEvent;
-  setEventStatus: (eventId: string, status: EventStatus) => void;
-  updateEvent: (eventId: string, patch: Partial<SurgicalEvent>) => void;
-  ensureNote: (caseId: string) => OperativeNote | undefined;
-  updateNoteSection: (noteId: string, sectionId: string, content: string) => void;
-  setNoteStatus: (noteId: string, status: DocumentationStatus) => void;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
-  resetDemoData: () => void;
+  alerts: Alert[];
+  timers: CaseTimer[];
+  checklists: WhoChecklist[];
+  refresh: () => Promise<void>;
+  // Writes. They show their own error toast and resolve undefined on failure.
+  // A rule_blocked answer (needs a reason) is thrown as ApiError so the screen can ask for one.
+  addPatient: (input: NewPatientInput) => Promise<Patient | undefined>;
+  updatePatient: (id: string, patch: Partial<Patient>) => Promise<void>;
+  addCase: (input: NewCaseInput) => Promise<SurgicalCase | undefined>;
+  updateCase: (id: string, patch: Partial<SurgicalCase>) => Promise<void>;
+  updatePlan: (caseId: string, plan: CasePlan) => Promise<void>;
+  toggleChecklistItem: (caseId: string, itemId: string) => Promise<void>;
+  startSession: (caseId: string, override?: Override) => Promise<boolean>;
+  endSession: (caseId: string) => Promise<boolean>;
+  addEvent: (input: NewEventInput & { payload?: SurgicalEvent["payload"] }) => Promise<{ event: SurgicalEvent; alerts: Alert[] } | undefined>;
+  setEventStatus: (eventId: string, status: EventStatus, opts?: { reason?: string }) => Promise<boolean>;
+  updateEvent: (eventId: string, patch: Partial<SurgicalEvent>, reason?: string) => Promise<void>;
+  setStep: (caseId: string, to: { stepIndex?: number; advance?: boolean }) => Promise<void>;
+  timerAction: (caseId: string, kind: TimerKind, action: "start" | "stop") => Promise<void>;
+  ackAlert: (alertId: string, reason?: string) => Promise<boolean>;
+  setClock: (opts: { speed?: number; jumpMinutes?: number; reset?: boolean }) => Promise<void>;
+  ensureNote: (caseId: string) => Promise<OperativeNote | undefined>;
+  updateNoteSection: (noteId: string, sectionId: string, content: string) => Promise<void>;
+  setNoteStatus: (noteId: string, status: DocumentationStatus) => Promise<boolean>;
+  resolveNoteFlag: (noteId: string, index: number, reason: string) => Promise<void>;
+  saveWhoChecklist: (caseId: string, kind: "time_out" | "sign_out", answers: Record<string, boolean | string>, complete?: boolean) => Promise<{ summary?: string } | undefined>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  resetDemoData: () => Promise<void>;
   patientById: (id: string) => Patient | undefined;
   caseById: (id: string) => SurgicalCase | undefined;
   noteForCase: (caseId: string) => OperativeNote | undefined;
   eventsForCase: (caseId: string) => SurgicalEvent[];
+  alertsForCase: (caseId: string) => Alert[];
+  timersForCase: (caseId: string) => CaseTimer[];
+  whoChecklist: (caseId: string, kind: "time_out" | "sign_out") => WhoChecklist | undefined;
 }
 
 const AppDataContext = createContext<AppDataValue | null>(null);
 
-function nextId(prefix: string, existing: string[], pad = 0): string {
-  const max = existing.reduce((acc, id) => {
-    const match = id.match(/(\d+)$/);
-    if (!match) return acc;
-    return Math.max(acc, Number(match[1]));
-  }, 0);
-  const next = max + 1;
-  return `${prefix}${pad ? `${next}`.padStart(pad, "0") : next}`;
+function makeRefresher(onState: (s: AppState) => void, onFail: () => void) {
+  let busy = false;
+  let dirty = false;
+  return async function refresh() {
+    if (busy) { dirty = true; return; }
+    busy = true;
+    try {
+      do {
+        dirty = false;
+        onState(await api<AppState>("/api/state"));
+      } while (dirty);
+    } catch {
+      onFail();
+    } finally {
+      busy = false;
+    }
+  };
 }
 
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
-  const [patients, setPatients] = useState<Patient[]>(seedPatients);
-  const [cases, setCases] = useState<SurgicalCase[]>(seedCases);
-  const [events, setEvents] = useState<SurgicalEvent[]>(seedEvents);
-  const [notes, setNotes] = useState<OperativeNote[]>(seedNotes);
-  const [notifications, setNotifications] = useState<AppNotification[]>(seedNotifications);
-  const [rooms, setRooms] = useState<OrRoom[]>(seedRooms);
-  const [hydrated, setHydrated] = useState(false);
+  const [state, setState] = useState<AppState | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState(0);
+  // One fetch at a time; if changes arrive during a fetch, fetch once more after it.
+  const [refresh] = useState(() =>
+    makeRefresher(
+      (s) => { setState(s); setFetchedAt(performance.now()); setFailed(false); },
+      () => setFailed(true),
+    ),
+  );
 
-  // Hydration must happen after mount. Reading localStorage during render would
-  // make the server and client markup diverge, so the setState-in-effect rule is
-  // intentionally disabled for this single load.
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
+  // useLive fetches on connect and after every reconnect, so no separate first load is needed.
+  const online = useLive(refresh);
+
+  /** Runs a write, refreshes, and keeps the error handling in one place. */
+  const run = useCallback(async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedState>;
-        if (Array.isArray(parsed.patients)) setPatients(parsed.patients);
-        if (Array.isArray(parsed.cases)) setCases(parsed.cases);
-        if (Array.isArray(parsed.events)) setEvents(parsed.events);
-        if (Array.isArray(parsed.notes)) setNotes(parsed.notes);
-        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
-        if (Array.isArray(parsed.rooms)) setRooms(parsed.rooms);
-      }
-    } catch {
-      // Corrupt storage should never block the demo; fall back to seed data.
-    } finally {
-      setHydrated(true);
+      const out = await fn();
+      await refresh();
+      return out;
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "rule_blocked") throw e;
+      toast.error(e instanceof ApiError ? e.message : "Something went wrong");
+      return fallback;
     }
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [refresh]);
 
-  // Persist after hydration so the initial render always matches the server.
-  useEffect(() => {
-    if (!hydrated) return;
-    const state: PersistedState = { patients, cases, events, notes, notifications, rooms };
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Storage can be unavailable (private mode); the demo still works in memory.
-    }
-  }, [hydrated, patients, cases, events, notes, notifications, rooms]);
-
-  const patientById = useCallback(
-    (id: string) => patients.find((patient) => patient.id === id),
-    [patients],
-  );
-
-  const caseById = useCallback(
-    (id: string) => cases.find((item) => item.id === id),
-    [cases],
-  );
-
-  const noteForCase = useCallback(
-    (caseId: string) => notes.find((note) => note.caseId === caseId),
-    [notes],
-  );
-
-  const eventsForCase = useCallback(
-    (caseId: string) =>
-      events
-        .filter((event) => event.caseId === caseId)
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()),
-    [events],
-  );
-
-  const addPatient = useCallback((input: NewPatientInput): Patient => {
-    const patient: Patient = {
-      ...input,
-      id: nextId("PT-", patients.map((item) => item.id)),
-      documents: [],
-      updatedAt: new Date().toISOString(),
+  const actions = useMemo(() => {
+    const post = <T,>(path: string, body?: unknown, method = "POST") => api<T>(path, { method, body: body ?? {} });
+    return {
+      addPatient: (input: NewPatientInput) => run(async () => (await post<{ patient: Patient }>("/api/patients", input)).patient, undefined),
+      updatePatient: (id: string, patch: Partial<Patient>) => run(async () => { await post(`/api/patients/${id}`, patch, "PATCH"); }, undefined),
+      addCase: (input: NewCaseInput) => run(async () => (await post<{ case: SurgicalCase }>("/api/cases", input)).case, undefined),
+      updateCase: (id: string, patch: Partial<SurgicalCase>) => run(async () => { await post(`/api/cases/${id}`, patch, "PATCH"); }, undefined),
+      updatePlan: (caseId: string, plan: CasePlan) => run(async () => { await post(`/api/cases/${caseId}/plan`, plan, "PUT"); }, undefined),
+      toggleChecklistItem: (caseId: string, itemId: string, done: boolean) => run(async () => { await post(`/api/cases/${caseId}/checklist/${itemId}`, { done }); }, undefined),
+      startSession: (caseId: string, override?: Override) => run(async () => { await post(`/api/cases/${caseId}/session`, { action: "start", override }); return true; }, false),
+      endSession: (caseId: string) => run(async () => { await post(`/api/cases/${caseId}/session`, { action: "end" }); return true; }, false),
+      addEvent: (input: NewEventInput & { payload?: SurgicalEvent["payload"] }) =>
+        run(() => post<{ event: SurgicalEvent; alerts: Alert[] }>(`/api/cases/${input.caseId}/events`, {
+          category: input.category, description: input.description, source: input.source === "video" || input.source === "telemetry" ? "visual" : input.source,
+          confidence: input.confidence, transcript: input.transcript, payload: input.payload,
+        }), undefined),
+      setEventStatus: (id: string, status: EventStatus, opts?: { reason?: string }) =>
+        run(async () => {
+          if (status === "confirmed") await post(`/api/events/${id}/confirm`, opts?.reason ? { override: { reason: opts.reason } } : {});
+          else if (status === "rejected") await post(`/api/events/${id}/reject`, { reason: opts?.reason });
+          return true;
+        }, false),
+      updateEvent: (id: string, patch: Partial<SurgicalEvent>, reason?: string) =>
+        run(async () => { await post(`/api/events/${id}`, { description: patch.description, category: patch.category, payload: patch.payload, reason: reason ?? "Corrected on screen" }, "PATCH"); }, undefined),
+      setStep: (caseId: string, to: { stepIndex?: number; advance?: boolean }) => run(async () => { await post(`/api/cases/${caseId}/step`, to); }, undefined),
+      timerAction: (caseId: string, kind: TimerKind, action: "start" | "stop") => run(async () => { await post(`/api/cases/${caseId}/timers`, { kind, action }); }, undefined),
+      ackAlert: (id: string, reason?: string) => run(async () => { await post(`/api/alerts/${id}/ack`, { reason }); return true; }, false),
+      setClock: (opts: { speed?: number; jumpMinutes?: number; reset?: boolean }) => run(async () => { await post("/api/demo/clock", opts); }, undefined),
+      ensureNote: (caseId: string) => run(async () => (await post<{ note: OperativeNote }>(`/api/cases/${caseId}/note`)).note, undefined),
+      updateNoteSection: (noteId: string, sectionId: string, content: string) => run(async () => { await post(`/api/notes/${noteId}/sections/${sectionId}`, { content }, "PATCH"); }, undefined),
+      setNoteStatus: (noteId: string, status: DocumentationStatus) => run(async () => { await post(`/api/notes/${noteId}/status`, { status }); return true; }, false),
+      resolveNoteFlag: (noteId: string, index: number, reason: string) => run(async () => { await post(`/api/notes/${noteId}/flags/${index}/resolve`, { reason }); }, undefined),
+      saveWhoChecklist: (caseId: string, kind: "time_out" | "sign_out", answers: Record<string, boolean | string>, complete?: boolean) =>
+        run(() => post<{ summary?: string }>(`/api/cases/${caseId}/checklists/${kind}`, { answers, complete }, "PUT"), undefined),
+      markNotificationRead: (id: string) => run(async () => { await post(`/api/notifications/${id}/read`); }, undefined),
+      markAllNotificationsRead: () => run(async () => { await post("/api/notifications/read-all"); }, undefined),
+      resetDemoData: () => run(async () => { await post("/api/demo/reset"); }, undefined),
     };
-    setPatients((current) => [patient, ...current]);
-    return patient;
-  }, [patients]);
+  }, [run]);
 
-  const updatePatient = useCallback((id: string, patch: Partial<Patient>) => {
-    setPatients((current) =>
-      current.map((patient) =>
-        patient.id === id
-          ? { ...patient, ...patch, updatedAt: new Date().toISOString() }
-          : patient,
-      ),
-    );
-  }, []);
-
-  const addCase = useCallback((input: NewCaseInput): SurgicalCase => {
-    const surgicalCase: SurgicalCase = {
-      ...input,
-      plannedInstruments: input.plannedInstruments ?? [],
-      plannedMedicines: input.plannedMedicines ?? [],
-      plannedImplants: input.plannedImplants ?? [],
-      id: nextId("CASE-", cases.map((item) => item.id)),
-      status: "scheduled",
-      checklist: CHECKLIST_TEMPLATE.map((item) => ({ ...item, completed: false })),
-      createdAt: new Date().toISOString(),
+  const value = useMemo<AppDataValue | null>(() => {
+    if (!state) return null;
+    const s = state;
+    const byTime = (a: SurgicalEvent, b: SurgicalEvent) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+    return {
+      hydrated: true, online, now: new Date(s.now), clock: s.clock,
+      demoNow: () => new Date(new Date(s.now).getTime() + (performance.now() - fetchedAt) * s.clock.speed), aiMode: s.aiMode, aiError: s.aiError, user: SESSION_USER,
+      patients: s.patients, cases: s.cases, events: s.events, notes: s.notes, notifications: s.notifications, rooms: s.rooms,
+      alerts: s.alerts, timers: s.timers, checklists: s.checklists, refresh,
+      ...actions,
+      toggleChecklistItem: (caseId, itemId) => {
+        const item = s.cases.find((c) => c.id === caseId)?.checklist.find((i) => i.id === itemId);
+        return actions.toggleChecklistItem(caseId, itemId, !item?.completed);
+      },
+      patientById: (id) => s.patients.find((p) => p.id === id),
+      caseById: (id) => s.cases.find((c) => c.id === id),
+      noteForCase: (caseId) => s.notes.find((n) => n.caseId === caseId),
+      eventsForCase: (caseId) => s.events.filter((e) => e.caseId === caseId).sort(byTime),
+      alertsForCase: (caseId) => s.alerts.filter((a) => a.caseId === caseId),
+      timersForCase: (caseId) => s.timers.filter((t) => t.caseId === caseId),
+      whoChecklist: (caseId, kind) => s.checklists.find((c) => c.caseId === caseId && c.kind === kind),
     };
-    setCases((current) => [surgicalCase, ...current]);
-    return surgicalCase;
-  }, [cases]);
+  }, [state, fetchedAt, online, actions, refresh]);
 
-  const updateCase = useCallback((id: string, patch: Partial<SurgicalCase>) => {
-    setCases((current) =>
-      current.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+  if (!value) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6 text-center text-ink">
+        {failed ? (
+          <div>
+            <p className="text-lg font-semibold">Can&rsquo;t reach the server</p>
+            <p className="mt-1 text-sm text-ink-2">Check that the app is running, then try again.</p>
+            <button onClick={() => void refresh()} className="mt-4 h-10 rounded-lg bg-accent px-4 text-sm font-semibold text-white">Try again</button>
+          </div>
+        ) : (
+          <p role="status" className="text-ink-2">Loading theatre data…</p>
+        )}
+      </div>
     );
-  }, []);
-
-  const toggleChecklistItem = useCallback((caseId: string, itemId: string) => {
-    setCases((current) =>
-      current.map((item) =>
-        item.id === caseId
-          ? {
-              ...item,
-              checklist: item.checklist.map((check) =>
-                check.id === itemId ? { ...check, completed: !check.completed } : check,
-              ),
-            }
-          : item,
-      ),
-    );
-  }, []);
-
-  const addEventInternal = useCallback((input: NewEventInput): SurgicalEvent => {
-    const event: SurgicalEvent = {
-      ...input,
-      id: nextId("EV-", events.map((item) => item.id)),
-      patientId:
-        cases.find((item) => item.id === input.caseId)?.patientId ??
-        events.find((item) => item.caseId === input.caseId)?.patientId ??
-        "",
-      timestamp: new Date().toISOString(),
-      status: input.source === "manual" ? "confirmed" : "pending",
-      verifiedBy: input.source === "manual" ? SESSION_USER.name : undefined,
-      verifiedAt: input.source === "manual" ? new Date().toISOString() : undefined,
-    };
-    setEvents((current) => [event, ...current]);
-    return event;
-  }, [cases, events]);
-
-  const startSession = useCallback((caseId: string) => {
-    const startedAt = new Date().toISOString();
-    setCases((current) =>
-      current.map((item) =>
-        item.id === caseId
-          ? { ...item, status: "in_progress", startedAt, endedAt: undefined }
-          : item,
-      ),
-    );
-    setRooms((current) =>
-      current.map((room) =>
-        room.currentCaseId === caseId ? { ...room, status: "in_use" } : room,
-      ),
-    );
-    addEventInternal({
-      caseId,
-      description: "Surgical session started",
-      category: "milestone",
-      source: "manual",
-      confidence: 1,
-    });
-  }, [addEventInternal]);
-
-  const endSession = useCallback((caseId: string) => {
-    setCases((current) =>
-      current.map((item) =>
-        item.id === caseId
-          ? { ...item, status: "completed", endedAt: new Date().toISOString() }
-          : item,
-      ),
-    );
-    setRooms((current) =>
-      current.map((room) =>
-        room.currentCaseId === caseId ? { ...room, status: "cleaning", currentCaseId: undefined } : room,
-      ),
-    );
-    addEventInternal({
-      caseId,
-      description: "Surgical session ended",
-      category: "milestone",
-      source: "manual",
-      confidence: 1,
-    });
-  }, [addEventInternal]);
-
-  const setEventStatus = useCallback((eventId: string, status: EventStatus) => {
-    setEvents((current) =>
-      current.map((event) =>
-        event.id === eventId
-          ? {
-              ...event,
-              status,
-              verifiedBy: status === "pending" ? undefined : SESSION_USER.name,
-              verifiedAt: status === "pending" ? undefined : new Date().toISOString(),
-            }
-          : event,
-      ),
-    );
-  }, []);
-
-  const updateEvent = useCallback((eventId: string, patch: Partial<SurgicalEvent>) => {
-    setEvents((current) =>
-      current.map((event) => (event.id === eventId ? { ...event, ...patch } : event)),
-    );
-  }, []);
-
-  const ensureNote = useCallback(
-    (caseId: string): OperativeNote | undefined => {
-      const existing = notes.find((note) => note.caseId === caseId);
-      if (existing) return existing;
-      const surgicalCase = cases.find((item) => item.id === caseId);
-      if (!surgicalCase) return undefined;
-      const patient = patients.find((item) => item.id === surgicalCase.patientId);
-      const note: OperativeNote = {
-        id: nextId("NOTE-", notes.map((item) => item.id)),
-        caseId,
-        patientId: surgicalCase.patientId,
-        status: "draft",
-        updatedAt: new Date().toISOString(),
-        sections: [
-          {
-            id: "s1",
-            title: "Patient information",
-            content: patient
-              ? `${patient.name}, ${patient.gender.toLowerCase()}, blood group ${patient.bloodGroup}. Patient ID ${patient.id}.`
-              : "",
-          },
-          {
-            id: "s2",
-            title: "Procedure details",
-            content: `${surgicalCase.procedure}. Scheduled ${new Date(surgicalCase.scheduledAt).toLocaleString("en-GB")}.`,
-          },
-          {
-            id: "s3",
-            title: "Surgical team",
-            content: surgicalCase.team
-              .map((member) => `${member.role}: ${member.name}`)
-              .join(". "),
-          },
-          { id: "s4", title: "Pre-operative diagnosis", content: "" },
-          { id: "s5", title: "Post-operative diagnosis", content: "" },
-          { id: "s6", title: "Procedure summary", content: "" },
-          {
-            id: "s7",
-            title: "Instruments and implants",
-            content: [
-              surgicalCase.plannedInstruments.length
-                ? `Instruments: ${surgicalCase.plannedInstruments.join(", ")}.`
-                : "",
-              surgicalCase.plannedImplants.length
-                ? `Implants: ${surgicalCase.plannedImplants.join(", ")}.`
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" "),
-          },
-          {
-            id: "s8",
-            title: "Medication records",
-            content: surgicalCase.plannedMedicines.length
-              ? surgicalCase.plannedMedicines.join(", ")
-              : "",
-          },
-          { id: "s9", title: "Important surgical events", content: "" },
-          { id: "s10", title: "Complications", content: "" },
-          { id: "s11", title: "Post-operative notes", content: "" },
-        ],
-      };
-      setNotes((current) =>
-        current.some((item) => item.caseId === caseId) ? current : [note, ...current],
-      );
-      return note;
-    },
-    [cases, notes, patients],
-  );
-
-  const updateNoteSection = useCallback(
-    (noteId: string, sectionId: string, content: string) => {
-      setNotes((current) =>
-        current.map((note) =>
-          note.id === noteId
-            ? {
-                ...note,
-                sections: note.sections.map((section) =>
-                  section.id === sectionId ? { ...section, content } : section,
-                ),
-                updatedAt: new Date().toISOString(),
-              }
-            : note,
-        ),
-      );
-    },
-    [],
-  );
-
-  const setNoteStatus = useCallback((noteId: string, status: DocumentationStatus) => {
-    setNotes((current) =>
-      current.map((note) =>
-        note.id === noteId
-          ? {
-              ...note,
-              status,
-              updatedAt: new Date().toISOString(),
-              submittedAt: status === "in_review" ? new Date().toISOString() : note.submittedAt,
-              approvedBy: status === "approved" ? SESSION_USER.name : note.approvedBy,
-              approvedAt: status === "approved" ? new Date().toISOString() : note.approvedAt,
-            }
-          : note,
-      ),
-    );
-  }, []);
-
-  const markNotificationRead = useCallback((id: string) => {
-    setNotifications((current) =>
-      current.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    );
-  }, []);
-
-  const markAllNotificationsRead = useCallback(() => {
-    setNotifications((current) => current.map((item) => ({ ...item, read: true })));
-  }, []);
-
-  const resetDemoData = useCallback(() => {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors.
-    }
-    setPatients(seedPatients);
-    setCases(seedCases);
-    setEvents(seedEvents);
-    setNotes(seedNotes);
-    setNotifications(seedNotifications);
-    setRooms(seedRooms);
-  }, []);
-
-  const value = useMemo<AppDataValue>(
-    () => ({
-      hydrated,
-      user: SESSION_USER,
-      patients,
-      cases,
-      events,
-      notes,
-      notifications,
-      rooms,
-      addPatient,
-      updatePatient,
-      addCase,
-      updateCase,
-      toggleChecklistItem,
-      startSession,
-      endSession,
-      addEvent: addEventInternal,
-      setEventStatus,
-      updateEvent,
-      ensureNote,
-      updateNoteSection,
-      setNoteStatus,
-      markNotificationRead,
-      markAllNotificationsRead,
-      resetDemoData,
-      patientById,
-      caseById,
-      noteForCase,
-      eventsForCase,
-    }),
-    [
-      hydrated,
-      patients,
-      cases,
-      events,
-      notes,
-      notifications,
-      rooms,
-      addPatient,
-      updatePatient,
-      addCase,
-      updateCase,
-      toggleChecklistItem,
-      startSession,
-      endSession,
-      addEventInternal,
-      setEventStatus,
-      updateEvent,
-      ensureNote,
-      updateNoteSection,
-      setNoteStatus,
-      markNotificationRead,
-      markAllNotificationsRead,
-      resetDemoData,
-      patientById,
-      caseById,
-      noteForCase,
-      eventsForCase,
-    ],
-  );
-
+  }
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }
 
 export function useAppData(): AppDataValue {
   const context = useContext(AppDataContext);
-  if (!context) {
-    throw new Error("useAppData must be used inside AppDataProvider");
-  }
+  if (!context) throw new Error("useAppData must be used inside AppDataProvider");
   return context;
+}
+
+/** The demo time, re-rendering every `everyMs` (timers on the wall display use 1000). */
+export function useDemoNow(everyMs = 1000): Date {
+  const { demoNow } = useAppData();
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), everyMs); return () => clearInterval(id); }, [everyMs]);
+  return demoNow();
 }

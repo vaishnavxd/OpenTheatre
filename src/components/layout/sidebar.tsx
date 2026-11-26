@@ -21,6 +21,9 @@ import {
   RxReader,
 } from "react-icons/rx";
 import { cn } from "@/lib/utils";
+import { Brand } from "@/components/shared/brand";
+import { AppIcon, type AppIconColor } from "@/components/shared/app-icon";
+import { Activity, BarChart3, CalendarDays, CircleHelp, ClipboardCheck, FileText, LayoutGrid, MessageCircle, MonitorDot, Settings, Users } from "lucide-react";
 import { HOSPITAL_NAME, SESSION_USER } from "@/lib/mock-data";
 import { useAppData } from "@/lib/store";
 import { Dialog } from "@/components/ui/dialog";
@@ -32,53 +35,26 @@ interface NavItem {
   label: string;
   href: string;
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  color: AppIconColor;
 }
 
+// The five things used every day. Everything else sits under "More" so the menu stays short.
 const MAIN_NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/dashboard", icon: RxDashboard },
-  { label: "Patients", href: "/patients", icon: RxPerson },
-  { label: "Surgical Cases", href: "/surgical-cases", icon: RxCalendar },
-  { label: "Surgical Planning", href: "/planning", icon: RxClipboard },
-  { label: "Operating Rooms", href: "/operating-room", icon: RxDesktop },
-  { label: "Clinical Assistant", href: "/assistant", icon: RxChatBubble },
-  { label: "Event Timeline", href: "/event-timeline", icon: RxActivityLog },
-  { label: "Documentation", href: "/documentation", icon: RxReader },
-  { label: "Reports & Audits", href: "/reports", icon: RxBarChart },
+  { label: "Today", href: "/dashboard", icon: LayoutGrid, color: "blue" },
+  { label: "Patients", href: "/patients", icon: Users, color: "green" },
+  { label: "Cases", href: "/surgical-cases", icon: CalendarDays, color: "red" },
+  { label: "Notes", href: "/documentation", icon: FileText, color: "teal" },
+  { label: "Assistant", href: "/assistant", icon: MessageCircle, color: "purple" },
+];
+const MORE_NAV_ITEMS: NavItem[] = [
+  { label: "Pre-op lists", href: "/planning", icon: ClipboardCheck, color: "orange" },
+  { label: "Operating rooms", href: "/operating-room", icon: MonitorDot, color: "indigo" },
+  { label: "Event log", href: "/event-timeline", icon: Activity, color: "pink" },
+  { label: "Reports", href: "/reports", icon: BarChart3, color: "mint" },
 ];
 
 function BrandMark({ compact }: { compact?: boolean }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0059bb] text-white shadow-md shadow-[#0059bb]/20">
-        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-          <path
-            d="M12 4v16M4 12h16"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M5.5 12h3l1.8-3.4 2.6 7 1.7-3.6h3.9"
-            stroke="#93C5FD"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        </svg>
-      </span>
-      {!compact && (
-        <div className="min-w-0">
-          <p className="truncate font-newsreader text-[17px] font-bold leading-tight tracking-tight text-[#e8e3da]">
-            <span className="italic font-light text-[#006670] mr-1">OT</span>Copilot
-          </p>
-          <p className="truncate font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#8e8a83] mt-0.5">
-            Operating Suite Console
-          </p>
-        </div>
-      )}
-    </div>
-  );
+  return <Brand compact={compact} subtitle="Theatre console" />;
 }
 
 export function SidebarContent({
@@ -101,6 +77,59 @@ export function SidebarContent({
   const pendingNotesCount = notes.filter((n) => n.status !== "approved").length;
   const pendingEventsCount = events.filter((e) => e.status === "pending").length;
 
+  const moreActive = MORE_NAV_ITEMS.some((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const renderItem = (item: NavItem) => {
+    const active =
+      pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+    const Icon = item.icon;
+    return (
+      <li key={item.href} className="relative group">
+        <Link
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={active ? "page" : undefined}
+          className={cn(
+            "flex items-center rounded-lg text-[13px] transition-colors duration-150",
+            collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
+            active
+              ? "bg-elevated text-ink font-medium"
+              : "text-ink-2 hover:text-ink hover:bg-surface",
+          )}
+        >
+          <AppIcon color={item.color} size="sm" className={cn(!active && "opacity-90 group-hover:opacity-100")}>
+            <Icon aria-hidden={true} />
+          </AppIcon>
+          {!collapsed && <span className="truncate flex-1 text-left font-sans">{item.label}</span>}
+          {!collapsed && item.href === "/operating-room" && activeRoomsCount > 0 && (
+            <span className="flex items-center gap-1.5 rounded-full bg-ok/15 px-2 py-0.5 text-xs font-medium text-ok-ink tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+              {activeRoomsCount} live
+            </span>
+          )}
+          {!collapsed && item.href === "/documentation" && pendingNotesCount > 0 && (
+            <span className="rounded-full bg-elevated border border-line px-2 py-0.5 font-mono text-[11px] font-medium text-ink-2 tabular-nums">
+              {pendingNotesCount}
+            </span>
+          )}
+          {!collapsed && item.href === "/event-timeline" && pendingEventsCount > 0 && (
+            <span className="rounded-full bg-warn/15 text-warn-ink px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums">
+              {pendingEventsCount}
+            </span>
+          )}
+        </Link>
+
+        {/* Tooltip when collapsed */}
+        {collapsed && (
+          <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-xl whitespace-nowrap group-hover:block font-sans">
+            {item.label}
+          </div>
+        )}
+      </li>
+    );
+  };
+
   const handleSignOut = () => {
     toast({
       title: "Signed out",
@@ -112,11 +141,11 @@ export function SidebarContent({
   };
 
   return (
-    <div className="flex h-full flex-col bg-[#131418] border-r border-[#28292e] text-[#e8e3da] select-none">
+    <div className="flex h-full flex-col bg-inset border-r border-line text-ink select-none">
       {/* Brand Header */}
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center border-b border-[#28292e]",
+          "flex h-16 shrink-0 items-center border-b border-line",
           collapsed ? "justify-center px-2" : "px-5",
         )}
       >
@@ -126,71 +155,28 @@ export function SidebarContent({
       {/* Main Navigation */}
       <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5" aria-label="Primary">
         {!collapsed && (
-          <p className="mb-2.5 px-3 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">
-            Navigation
+          <p className="mb-2 px-3 text-xs font-medium text-ink-3">
+            Menu
           </p>
         )}
         <ul className="space-y-1">
-          {MAIN_NAV_ITEMS.map((item) => {
-            const active =
-              pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
-            const Icon = item.icon;
-            return (
-              <li key={item.href} className="relative group">
-                <Link
-                  href={item.href}
-                  onClick={onNavigate}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex items-center rounded-xl text-[13px] transition-all duration-150",
-                    collapsed ? "justify-center p-2.5" : "gap-3 px-3.5 py-2.5",
-                    active
-                      ? "bg-[#0059bb] text-white font-bold shadow-md shadow-[#0059bb]/20"
-                      : "text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#18191d]",
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-colors",
-                      active ? "text-white" : "text-[#8e8a83] group-hover:text-[#e8e3da]",
-                    )}
-                    aria-hidden={true}
-                  />
-                  {!collapsed && <span className="truncate flex-1 text-left font-sans">{item.label}</span>}
-                  {!collapsed && item.href === "/operating-room" && activeRoomsCount > 0 && (
-                    <span className="flex items-center gap-1.5 rounded-full bg-[#10b981]/15 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#34d399] tabular-nums">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />
-                      {activeRoomsCount} live
-                    </span>
-                  )}
-                  {!collapsed && item.href === "/documentation" && pendingNotesCount > 0 && (
-                    <span className="rounded-full bg-[#1f2026] border border-[#28292e] px-2 py-0.5 font-mono text-[9px] font-bold text-[#8e8a83] tabular-nums">
-                      {pendingNotesCount}
-                    </span>
-                  )}
-                  {!collapsed && item.href === "/event-timeline" && pendingEventsCount > 0 && (
-                    <span className="rounded-full bg-[#f26a4b]/15 text-[#f26a4b] px-2 py-0.5 font-mono text-[9px] font-bold tabular-nums">
-                      {pendingEventsCount}
-                    </span>
-                  )}
-                </Link>
-
-                {/* Tooltip when collapsed */}
-                {collapsed && (
-                  <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-[#28292e] bg-[#18191d] px-3 py-1.5 text-xs font-medium text-[#e8e3da] shadow-xl whitespace-nowrap group-hover:block font-sans">
-                    {item.label}
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {MAIN_NAV_ITEMS.map(renderItem)}
         </ul>
+        {!collapsed && (
+          <div className="mt-4">
+            <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen || moreActive}
+              className="mb-1 flex w-full items-center justify-between px-3 py-1 text-xs font-medium text-ink-3 hover:text-ink-2">
+              More <span aria-hidden="true">{moreOpen || moreActive ? "−" : "+"}</span>
+            </button>
+            {(moreOpen || moreActive) && <ul className="space-y-1">{MORE_NAV_ITEMS.map(renderItem)}</ul>}
+          </div>
+        )}
       </nav>
 
       {/* Bottom Navigation */}
-      <div className={cn("shrink-0 space-y-1 border-t border-[#28292e] p-3 pb-8", collapsed && "px-1.5 pb-8")}>
+      <div className={cn("shrink-0 space-y-1 border-t border-line p-3 pb-8", collapsed && "px-1.5 pb-8")}>
         {!collapsed && (
-          <p className="mb-2 px-3 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">
+          <p className="mb-2 px-3 text-xs font-medium text-ink-3">
             System
           </p>
         )}
@@ -201,18 +187,18 @@ export function SidebarContent({
             href="/settings"
             onClick={onNavigate}
             className={cn(
-              "flex items-center rounded-xl text-[13px] transition-all duration-150",
-              collapsed ? "justify-center p-2.5" : "gap-3 px-3.5 py-2.5",
+              "flex items-center rounded-lg text-[13px] transition-colors duration-150",
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
               pathname.startsWith("/settings")
-                ? "bg-[#0059bb] text-white font-bold"
-                : "text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#18191d]",
+                ? "bg-elevated text-ink font-medium"
+                : "text-ink-2 hover:text-ink hover:bg-surface",
             )}
           >
-            <RxGear className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <AppIcon color="gray" size="sm"><Settings /></AppIcon>
             {!collapsed && <span className="truncate font-sans">Settings</span>}
           </Link>
           {collapsed && (
-            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-[#28292e] bg-[#18191d] px-3 py-1.5 text-xs font-medium text-[#e8e3da] shadow-xl whitespace-nowrap group-hover:block font-sans">
+            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-xl whitespace-nowrap group-hover:block font-sans">
               Settings
             </div>
           )}
@@ -224,15 +210,15 @@ export function SidebarContent({
             type="button"
             onClick={() => setHelpOpen(true)}
             className={cn(
-              "flex w-full items-center rounded-xl text-[13px] transition-all duration-150 text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#18191d]",
-              collapsed ? "justify-center p-2.5" : "gap-3 px-3.5 py-2.5",
+              "flex w-full items-center rounded-xl text-[13px] transition-all duration-150 text-ink-2 hover:text-ink hover:bg-surface",
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2",
             )}
           >
-            <RxQuestionMarkCircled className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <AppIcon color="yellow" size="sm"><CircleHelp /></AppIcon>
             {!collapsed && <span className="truncate font-sans">Help & Guide</span>}
           </button>
           {collapsed && (
-            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-[#28292e] bg-[#18191d] px-3 py-1.5 text-xs font-medium text-[#e8e3da] shadow-xl whitespace-nowrap group-hover:block font-sans">
+            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-xl whitespace-nowrap group-hover:block font-sans">
               Help & Guide
             </div>
           )}
@@ -244,20 +230,20 @@ export function SidebarContent({
             type="button"
             onClick={() => setProfileOpen(true)}
             className={cn(
-              "flex w-full items-center rounded-xl text-[13px] transition-all duration-150 text-[#8e8a83] hover:bg-[#18191d] hover:text-[#e8e3da]",
+              "flex w-full items-center rounded-xl text-[13px] transition-all duration-150 text-ink-2 hover:bg-surface hover:text-ink",
               collapsed ? "justify-center p-2" : "gap-3 px-3 py-2",
             )}
           >
             <Avatar name={SESSION_USER.name} size="sm" />
             {!collapsed && (
               <div className="min-w-0 text-left">
-                <p className="truncate text-xs font-semibold text-[#e8e3da] leading-tight font-sans">{SESSION_USER.name}</p>
-                <p className="truncate font-mono text-[9px] uppercase tracking-wider text-[#8e8a83] leading-tight mt-0.5">{SESSION_USER.role}</p>
+                <p className="truncate text-xs font-semibold text-ink leading-tight font-sans">{SESSION_USER.name}</p>
+                <p className="truncate text-xs text-ink-2 leading-tight mt-0.5">{SESSION_USER.role}</p>
               </div>
             )}
           </button>
           {collapsed && (
-            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-[#28292e] bg-[#18191d] px-3 py-1.5 text-xs font-medium text-[#e8e3da] shadow-xl whitespace-nowrap group-hover:block font-sans">
+            <div className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 hidden rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-xl whitespace-nowrap group-hover:block font-sans">
               {SESSION_USER.name}
             </div>
           )}
@@ -265,17 +251,17 @@ export function SidebarContent({
 
         {/* Collapse toggle */}
         {onToggleCollapse && (
-          <div className="pt-2 border-t border-[#28292e]">
+          <div className="pt-2 border-t border-line">
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="flex w-full items-center justify-center rounded-xl p-2 text-[#8e8a83] transition-colors hover:bg-[#18191d] hover:text-[#e8e3da]"
+              className="flex w-full items-center justify-center rounded-xl p-2 text-ink-2 transition-colors hover:bg-surface hover:text-ink"
             >
               {collapsed ? (
                 <RxChevronRight className="h-4 w-4" />
               ) : (
-                <div className="flex w-full items-center justify-between px-1 text-xs text-[#8e8a83]">
+                <div className="flex w-full items-center justify-between px-1 text-xs text-ink-2">
                   <span className="font-sans">Collapse sidebar</span>
                   <RxChevronLeft className="h-4 w-4" />
                 </div>
@@ -292,20 +278,20 @@ export function SidebarContent({
         title="OT Copilot Practitioner Guide"
         description="Keyboard shortcuts and clinical workflow overview."
       >
-        <div className="space-y-4 text-xs text-[#8e8a83]">
-          <div className="rounded-2xl bg-[#141519] p-5 border border-[#28292e] space-y-3">
-            <p className="font-semibold text-[#e8e3da] text-sm font-sans">Keyboard Shortcuts</p>
-            <div className="flex items-center justify-between py-1.5 border-b border-[#28292e]">
+        <div className="space-y-4 text-xs text-ink-2">
+          <div className="rounded-xl bg-inset p-5 border border-line space-y-3">
+            <p className="font-semibold text-ink text-sm font-sans">Keyboard Shortcuts</p>
+            <div className="flex items-center justify-between py-1.5 border-b border-line">
               <span className="font-sans">Search cases & patients</span>
-              <kbd className="rounded-lg bg-[#1f2026] px-2.5 py-1 font-mono text-[10px] text-[#e8e3da] border border-[#28292e]">⌘K or Ctrl+K</kbd>
+              <kbd className="rounded-lg bg-elevated px-2.5 py-1 font-mono text-[11px] text-ink border border-line">⌘K or Ctrl+K</kbd>
             </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-[#28292e]">
+            <div className="flex items-center justify-between py-1.5 border-b border-line">
               <span className="font-sans">Toggle sidebar</span>
-              <kbd className="rounded-lg bg-[#1f2026] px-2.5 py-1 font-mono text-[10px] text-[#e8e3da] border border-[#28292e]">⌘B or Ctrl+B</kbd>
+              <kbd className="rounded-lg bg-elevated px-2.5 py-1 font-mono text-[11px] text-ink border border-line">⌘B or Ctrl+B</kbd>
             </div>
             <div className="flex items-center justify-between py-1.5">
               <span className="font-sans">Close modals / sheets</span>
-              <kbd className="rounded-lg bg-[#1f2026] px-2.5 py-1 font-mono text-[10px] text-[#e8e3da] border border-[#28292e]">Esc</kbd>
+              <kbd className="rounded-lg bg-elevated px-2.5 py-1 font-mono text-[11px] text-ink border border-line">Esc</kbd>
             </div>
           </div>
           <div className="flex justify-end pt-2">
@@ -324,12 +310,12 @@ export function SidebarContent({
         description="Active authenticated clinician details."
       >
         <div className="space-y-4 text-xs">
-          <div className="flex items-center gap-4 rounded-2xl bg-[#141519] p-5 border border-[#28292e]">
+          <div className="flex items-center gap-4 rounded-xl bg-inset p-5 border border-line">
             <Avatar name={SESSION_USER.name} size="md" />
             <div>
-              <p className="text-base font-semibold text-[#e8e3da] font-sans">{SESSION_USER.name}</p>
-              <p className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">{SESSION_USER.role}</p>
-              <p className="font-mono text-[10px] text-[#006670] mt-1 font-bold uppercase tracking-wider">{HOSPITAL_NAME}</p>
+              <p className="text-base font-semibold text-ink font-sans">{SESSION_USER.name}</p>
+              <p className="text-xs text-ink-2">{SESSION_USER.role}</p>
+              <p className="text-xs text-accent mt-1 font-medium  ">{HOSPITAL_NAME}</p>
             </div>
           </div>
           <div className="flex justify-between pt-2">
@@ -365,7 +351,7 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
       <div
-        className="fixed inset-0 bg-[#101114]/85 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-canvas/85 backdrop-blur-xs transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -375,7 +361,7 @@ export function MobileNav({ open, onClose }: { open: boolean; onClose: () => voi
           type="button"
           onClick={onClose}
           aria-label="Close navigation"
-          className="absolute right-3 top-3.5 rounded-full p-2 text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#1f2026]"
+          className="absolute right-3 top-3.5 rounded-full p-2 text-ink-2 hover:text-ink hover:bg-elevated"
         >
           <RxCross2 className="h-5 w-5" />
         </button>

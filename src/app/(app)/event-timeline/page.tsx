@@ -1,5 +1,6 @@
 "use client";
 
+import { useOverride } from "@/components/shared/use-override";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -38,6 +39,7 @@ import { EVENT_CATEGORY_LABELS, type EventCategory, type SurgicalEvent } from "@
 
 export default function EventTimelinePage() {
   const { events, cases, caseById, patientById, setEventStatus, updateEvent } = useAppData();
+  const { guard, dialog } = useOverride();
   const { toast } = useToast();
 
   const [caseFilter, setCaseFilter] = useState("all");
@@ -103,8 +105,9 @@ export default function EventTimelinePage() {
     setEditCategory(event.category);
   };
 
-  const handleConfirmEvent = (eventId: string) => {
-    setEventStatus(eventId, "confirmed");
+  const handleConfirmEvent = async (eventId: string) => {
+    const ok = await guard((reason) => setEventStatus(eventId, "confirmed", { reason }), "This entry raised a safety alert", "Confirm with this reason");
+    if (!ok) return;
     setAuditLog((prev) => ({
       ...prev,
       [eventId]: [
@@ -118,8 +121,9 @@ export default function EventTimelinePage() {
     toast({ title: "Event Confirmed", description: "Event incorporated into official surgical record.", tone: "success" });
   };
 
-  const handleRejectEvent = (eventId: string) => {
-    setEventStatus(eventId, "rejected");
+  const handleRejectEvent = async (eventId: string) => {
+    const ok = await setEventStatus(eventId, "rejected");
+    if (!ok) return;
     setAuditLog((prev) => ({
       ...prev,
       [eventId]: [
@@ -152,10 +156,11 @@ export default function EventTimelinePage() {
 
   return (
     <div className="space-y-8 max-w-[1600px] mx-auto">
+      {dialog}
       <PageHeader
-        eyebrow="Clinical Audit & Telemetry Trace"
-        title="Event Timeline"
-        description="Chronological audit trace of intraoperative signals, instrument handovers, medication doses, and clinician verification gates."
+        eyebrow="Audit"
+        title="Event timeline"
+        description="Every instrument, medicine, implant and milestone captured in theatre, in order, with who confirmed it and when."
       />
 
       {/* Header Metrics: 4 KPIs */}
@@ -191,10 +196,10 @@ export default function EventTimelinePage() {
       </div>
 
       {/* Multi-Filter Bar */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-5 space-y-4">
+      <div className="rounded-xl bg-surface border border-line p-5 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8e8a83]" />
+            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-2" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -231,10 +236,10 @@ export default function EventTimelinePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#28292e] pt-3 text-xs text-[#8e8a83]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs text-ink-2">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83]">Case:</span>
+              <span className="text-xs font-medium text-ink-2">Case:</span>
               <Select
                 value={caseFilter}
                 onChange={(e) => setCaseFilter(e.target.value)}
@@ -250,7 +255,7 @@ export default function EventTimelinePage() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83]">Source:</span>
+              <span className="text-xs font-medium text-ink-2">Source:</span>
               <Select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
@@ -264,7 +269,7 @@ export default function EventTimelinePage() {
             </div>
           </div>
 
-          <span className="font-mono text-[10px] text-[#65625c] tabular-nums">
+          <span className="font-mono text-[11px] text-ink-3 tabular-nums">
             Showing {filtered.length} of {events.length} recorded events
           </span>
         </div>
@@ -275,11 +280,11 @@ export default function EventTimelinePage() {
         {groupedEvents.map(([dateKey, dayEvents]) => (
           <div key={dateKey} className="space-y-3">
             <div className="flex items-center gap-3 py-1">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670]">
+              <span className="text-xs font-medium text-accent">
                 {dateKey}
               </span>
-              <span className="h-px flex-1 bg-[#28292e]" />
-              <span className="font-mono text-[10px] text-[#65625c] tabular-nums">{dayEvents.length} events</span>
+              <span className="h-px flex-1 bg-line" />
+              <span className="font-mono text-[11px] text-ink-3 tabular-nums">{dayEvents.length} events</span>
             </div>
 
             <div className="space-y-3">
@@ -290,34 +295,34 @@ export default function EventTimelinePage() {
                   <div
                     key={evt.id}
                     className={cn(
-                      "rounded-2xl p-5 transition-all cursor-pointer",
+                      "rounded-xl p-5 transition-all cursor-pointer",
                       isPending
-                        ? "bg-[#f59e0b]/10 border border-[#f59e0b]/30"
-                        : "bg-[#18191d] border border-[#28292e] hover:border-[#383a42]",
+                        ? "bg-warn/10 border border-warn/30"
+                        : "bg-surface border border-line hover:border-line-strong",
                     )}
                     onClick={() => handleOpenDetails(evt)}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-start gap-4 min-w-0">
                         {/* Time indicator */}
-                        <div className="w-16 shrink-0 font-mono text-xs font-bold tabular-nums text-[#0059bb] pt-0.5">
+                        <div className="w-16 shrink-0 font-mono text-xs font-semibold tabular-nums text-accent pt-0.5">
                           {formatTime(evt.timestamp)}
                         </div>
 
                         {/* Title & metadata */}
                         <div className="min-w-0 space-y-1">
-                          <p className="text-sm font-semibold text-[#e8e3da] font-sans">{evt.description}</p>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8e8a83] font-mono text-[10px]">
-                            <span className="text-[#e8e3da] font-bold">{evt.caseId}</span>
+                          <p className="text-sm font-semibold text-ink font-sans">{evt.description}</p>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2 font-mono text-[11px]">
+                            <span className="text-ink font-semibold">{evt.caseId}</span>
                             <span>·</span>
-                            <span className="text-[#006670] uppercase font-bold">{EVENT_CATEGORY_LABELS[evt.category]}</span>
+                            <span className="text-accent font-semibold">{EVENT_CATEGORY_LABELS[evt.category]}</span>
                             <span>·</span>
-                            <span className="text-[#65625c] uppercase">Source: {evt.source}</span>
+                            <span className="text-ink-3">Source: {evt.source}</span>
                             <span>·</span>
-                            <span className="text-[#0059bb] tabular-nums font-bold">{Math.round(evt.confidence * 100)}% conf</span>
+                            <span className="text-accent tabular-nums font-semibold">{Math.round(evt.confidence * 100)}% conf</span>
                           </div>
                           {evt.transcript && (
-                            <p className="text-xs text-[#8e8a83] italic bg-[#141519] border border-[#28292e] px-3.5 py-2 rounded-xl mt-2 font-sans">
+                            <p className="text-xs text-ink-2 italic bg-inset border border-line px-3.5 py-2 rounded-xl mt-2 font-sans">
                               &ldquo;{evt.transcript}&rdquo;
                             </p>
                           )}
@@ -332,7 +337,7 @@ export default function EventTimelinePage() {
                             <Button
                               variant="primary"
                               size="sm"
-                              className="h-8 text-xs px-3 rounded-xl font-bold"
+                              className="h-8 text-xs px-3 rounded-xl font-semibold"
                               onClick={() => handleConfirmEvent(evt.id)}
                             >
                               <RxCheck className="mr-1" /> Confirm
@@ -340,7 +345,7 @@ export default function EventTimelinePage() {
                             <Button
                               variant="secondary"
                               size="sm"
-                              className="h-8 text-xs px-3 rounded-xl text-[#f26a4b] hover:bg-[#f26a4b]/15"
+                              className="h-8 text-xs px-3 rounded-xl text-critical hover:bg-critical/15"
                               onClick={() => handleRejectEvent(evt.id)}
                             >
                               <RxCross2 className="mr-1" /> Reject
@@ -350,7 +355,7 @@ export default function EventTimelinePage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-8 text-xs text-[#8e8a83] hover:text-[#e8e3da] rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider"
+                          className="h-8 text-xs text-ink-2 hover:text-ink rounded-xl text-xs font-medium  "
                           onClick={() => handleOpenDetails(evt)}
                         >
                           <RxEyeOpen className="mr-1" /> Details
@@ -365,7 +370,7 @@ export default function EventTimelinePage() {
         ))}
 
         {groupedEvents.length === 0 && (
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-8 text-center">
+          <div className="rounded-xl bg-surface border border-line p-8 text-center">
             <EmptyState
               icon={<RxActivityLog className="h-6 w-6" />}
               title="No events match query"
@@ -388,10 +393,10 @@ export default function EventTimelinePage() {
               <div className="flex items-center gap-2">
                 {selectedEvent.status === "pending" && (
                   <>
-                    <Button variant="primary" size="sm" onClick={() => handleConfirmEvent(selectedEvent.id)} className="rounded-xl font-bold">
+                    <Button variant="primary" size="sm" onClick={() => handleConfirmEvent(selectedEvent.id)} className="rounded-xl font-semibold">
                       <RxCheck className="mr-1.5" /> Confirm Event
                     </Button>
-                    <Button variant="danger" size="sm" onClick={() => handleRejectEvent(selectedEvent.id)} className="rounded-xl font-bold">
+                    <Button variant="danger" size="sm" onClick={() => handleRejectEvent(selectedEvent.id)} className="rounded-xl font-semibold">
                       <RxCross2 className="mr-1.5" /> Reject Event
                     </Button>
                   </>
@@ -402,16 +407,16 @@ export default function EventTimelinePage() {
                   </Button>
                 )}
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setSelectedEvent(null)} className="rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider">
+              <Button variant="ghost" size="sm" onClick={() => setSelectedEvent(null)} className="rounded-xl text-xs font-medium  ">
                 Close
               </Button>
             </div>
           }
         >
           <div className="space-y-4 py-2">
-            <div className="rounded-2xl bg-[#141519] border border-[#28292e] p-5 space-y-4">
+            <div className="rounded-xl bg-inset border border-line p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-sm font-bold text-[#e8e3da]">{selectedEvent.id}</span>
+                <span className="font-mono text-sm font-semibold text-ink">{selectedEvent.id}</span>
                 <EventStatusBadge status={selectedEvent.status} />
               </div>
 
@@ -435,17 +440,17 @@ export default function EventTimelinePage() {
                 </Field>
 
                 <Field label="Confidence & Source">
-                  <div className="h-10 px-4 rounded-xl bg-[#18191d] border border-[#28292e] flex items-center justify-between text-xs">
-                    <span className="text-[#0059bb] font-mono font-bold tabular-nums">{Math.round(selectedEvent.confidence * 100)}% Confidence</span>
-                    <span className="text-[#8e8a83] font-mono text-[10px] uppercase font-bold">{selectedEvent.source}</span>
+                  <div className="h-10 px-4 rounded-xl bg-surface border border-line flex items-center justify-between text-xs">
+                    <span className="text-accent font-mono font-semibold tabular-nums">{Math.round(selectedEvent.confidence * 100)}% Confidence</span>
+                    <span className="text-ink-2 font-mono text-[11px] font-semibold">{selectedEvent.source}</span>
                   </div>
                 </Field>
               </div>
 
               {selectedEvent.transcript && (
                 <div>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] block mb-1.5">Raw Transcript</span>
-                  <div className="p-3.5 rounded-xl bg-[#18191d] border border-[#28292e] text-[#e8e3da] text-xs font-sans italic">
+                  <span className="text-xs font-medium text-ink-2 block mb-1.5">Raw Transcript</span>
+                  <div className="p-3.5 rounded-xl bg-surface border border-line text-ink text-xs font-sans italic">
                     &ldquo;{selectedEvent.transcript}&rdquo;
                   </div>
                 </div>
@@ -453,19 +458,19 @@ export default function EventTimelinePage() {
             </div>
 
             {/* Audit Trail */}
-            <div className="rounded-2xl bg-[#141519] border border-[#28292e] p-5 space-y-3">
-              <h4 className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#e8e3da] flex items-center gap-2">
-                <RxLockClosed className="text-[#006670]" /> Verification & Audit History
+            <div className="rounded-xl bg-inset border border-line p-5 space-y-3">
+              <h4 className="text-xs font-medium text-ink flex items-center gap-2">
+                <RxLockClosed className="text-accent" /> Verification & Audit History
               </h4>
-              <div className="space-y-2 border-l border-[#28292e] pl-4">
+              <div className="space-y-2 border-l border-line pl-4">
                 {(auditLog[selectedEvent.id] ?? [
                   { action: `Event ingested via ${selectedEvent.source} (Confidence: ${Math.round(selectedEvent.confidence * 100)}%)`, time: formatTime(selectedEvent.timestamp), reviewer: "System Agent" },
                   { action: `Current Verification State: ${selectedEvent.status}`, time: formatTime(selectedEvent.timestamp), reviewer: "Attending Surgical Team" },
                 ]).map((entry, idx) => (
                   <div key={idx} className="text-xs space-y-0.5">
-                    <p className="text-[#e8e3da] font-medium font-sans">{entry.action}</p>
-                    <p className="font-mono text-[10px] text-[#65625c] tabular-nums">
-                      {entry.time} · Reviewer: <strong className="text-[#0059bb]">{entry.reviewer}</strong>
+                    <p className="text-ink font-medium font-sans">{entry.action}</p>
+                    <p className="font-mono text-[11px] text-ink-3 tabular-nums">
+                      {entry.time} · Reviewer: <strong className="text-accent">{entry.reviewer}</strong>
                     </p>
                   </div>
                 ))}

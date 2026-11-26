@@ -1,838 +1,242 @@
 "use client";
 
+// Patient page: a grid of small cards, each one thing (who, allergies, next operation, conditions, medicines, history,
+// contact). Allergies and the next operation come first; colour and shape do the work that long text did before.
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import {
-  RxActivityLog,
-  RxCalendar,
-  RxChatBubble,
-  RxCheck,
-  RxCheckCircled,
-  RxChevronRight,
-  RxClock,
-  RxCross2,
-  RxEnvelopeClosed,
-  RxExclamationTriangle,
-  RxEyeOpen,
-  RxLockClosed,
-  RxPencil1,
-  RxPerson,
-  RxPlus,
-  RxReader,
-  RxReload,
-  RxTrash,
-  RxUpload,
-} from "react-icons/rx";
-import {
-  CaseStatusBadge,
-  DocumentStatusBadge,
-  PatientStatusBadge,
-  SeverityBadge,
-} from "@/components/shared/status";
+import { useParams } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { Droplet, FileText, Hash, Mail, Pill, Phone, Plus, Scale, ShieldAlert, Stethoscope, UserRound } from "lucide-react";
+import { AppIcon, type AppIconColor } from "@/components/shared/app-icon";
+import { Avatar, Badge, Button, ButtonLink, Dialog, Input, Select, useToast } from "@/components/ui";
+import { caseReadiness } from "@/lib/readiness";
 import { useAppData } from "@/lib/store";
-import { ageFromDob, formatDate, formatDateTime, formatTime, localId, nowIso } from "@/lib/utils";
-import {
-  Avatar,
-  Badge,
-  Button,
-  ButtonLink,
-  Card,
-  CardContent,
-  CardHeader,
-  Dialog,
-  EmptyState,
-  Field,
-  Input,
-  Select,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  useToast,
-} from "@/components/ui";
-import type { ConditionStatus, PatientDocument, PatientStatus } from "@/types";
+import { ageFromDob, formatDate, formatTime } from "@/lib/utils";
+import type { AllergySeverity, ConditionStatus, Patient, PatientStatus } from "@/types";
 
-const conditionTone: Record<ConditionStatus, string> = {
-  managed: "bg-[#006670]/15 text-[#006670] border border-[#006670]/30",
-  controlled: "bg-[#10b981]/15 text-[#10b981] border border-[#10b981]/30",
-  monitoring: "bg-amber-500/15 text-amber-400 border border-amber-500/30",
-  resolved: "bg-white/[0.04] text-[#8e8a83] border border-[#28292e]",
-};
+const STATUS_LABEL: Record<PatientStatus, string> = { admitted: "Admitted", active: "Outpatient", inactive: "Inactive" };
+const COND_DOT: Record<ConditionStatus, string> = { managed: "bg-ok", controlled: "bg-accent", monitoring: "bg-warn", resolved: "bg-ink-3" };
+const SEV_STYLE: Record<AllergySeverity, string> = { severe: "border-critical/50 bg-critical/15", moderate: "border-warn/40 bg-warn/10", mild: "border-line bg-elevated" };
+const PILL_COLORS: AppIconColor[] = ["blue", "purple", "teal", "pink", "orange"];
 
-export default function PatientDetailPage() {
-  const params = useParams<{ patientId: string }>();
-  const patientId = params.patientId;
-  const router = useRouter();
-  const { patientById, updatePatient, cases, events } = useAppData();
+function Card({ title, icon, action, className = "", children }: { title: string; icon: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={`rounded-xl bg-surface p-4 sm:p-5 ${className}`}>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">{icon}{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Tile({ icon, color, label, value, className = "" }: { icon: ReactNode; color: AppIconColor; label: string; value: ReactNode; className?: string }) {
+  return (
+    <div className={`flex flex-col justify-between gap-3 rounded-xl bg-surface p-4 ${className}`}>
+      <AppIcon color={color} size="md">{icon}</AppIcon>
+      <div>
+        <p className="font-display text-[26px] font-semibold leading-none tabular-nums">{value}</p>
+        <p className="mt-1.5 text-[13px] text-ink-2">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Progress ring: how much of the pre-op checklist is done. */
+function Ring({ done, total, ok }: { done: number; total: number; ok: boolean }) {
+  const r = 30, c = 2 * Math.PI * r, frac = total ? done / total : 0;
+  return (
+    <div className="relative h-[84px] w-[84px] shrink-0" role="img" aria-label={`${done} of ${total} checklist items done`}>
+      <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
+        <circle cx="40" cy="40" r={r} fill="none" stroke="var(--color-line)" strokeWidth="7" />
+        <circle cx="40" cy="40" r={r} fill="none" stroke={ok ? "var(--color-ok)" : "var(--color-warn)"} strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - frac)} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="font-display text-[20px] font-semibold leading-none tabular-nums">{done}/{total}</span><span className="mt-0.5 text-[11px] text-ink-3">done</span></div>
+    </div>
+  );
+}
+
+type Adding = "allergy" | "condition" | "medicine" | null;
+
+export default function PatientPage() {
+  const { patientId } = useParams<{ patientId: string }>();
+  const { patientById, updatePatient, cases } = useAppData();
   const { toast } = useToast();
-
   const patient = patientById(patientId);
-  const patientCases = cases
-    .filter((item) => item.patientId === patientId)
-    .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime());
-
-  const patientEvents = events.filter((e) => e.patientId === patientId);
-
-  const [activeTab, setActiveTab] = useState("overview");
-  const [editOpen, setEditOpen] = useState(false);
-  const [phone, setPhone] = useState(patient?.phone ?? "");
-  const [email, setEmail] = useState(patient?.email ?? "");
-  const [status, setStatus] = useState<PatientStatus>(patient?.status ?? "active");
-  const [previewDoc, setPreviewDoc] = useState<PatientDocument | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const openEdit = () => {
-    if (!patient) return;
-    setPhone(patient.phone);
-    setEmail(patient.email);
-    setStatus(patient.status);
-    setEditOpen(true);
-  };
-
-  const saveEdit = () => {
-    if (!patient) return;
-    updatePatient(patient.id, { phone, email, status });
-    setEditOpen(false);
-    toast({
-      title: "Patient Record Updated",
-      description: `${patient.name} contact and status updated.`,
-      tone: "success",
-    });
-  };
-
-  const uploadDocument = (file: File | undefined) => {
-    if (!patient || !file) return;
-    const document: PatientDocument = {
-      id: localId("DOC"),
-      name: file.name,
-      uploadedAt: nowIso(),
-      sizeKb: Math.max(1, Math.round(file.size / 1024)),
-      status: "extracted",
-      extractedSummary: "AI text extraction completed: Pre-operative blood chemistry normal, ECG sinus rhythm with left ventricular hypertrophy.",
-    };
-    updatePatient(patient.id, { documents: [document, ...patient.documents] });
-    toast({
-      title: "Document Uploaded & Parsed",
-      description: `${file.name} simulated text extraction completed. Unverified until clinician sign-off.`,
-      tone: "info",
-    });
-  };
-
-  const removeDocument = (docId: string) => {
-    if (!patient) return;
-    updatePatient(patient.id, {
-      documents: patient.documents.filter((d) => d.id !== docId),
-    });
-    toast({ title: "Document Removed", description: "Record removed from demo index." });
-  };
-
-  const verifyDocument = (docId: string) => {
-    if (!patient) return;
-    updatePatient(patient.id, {
-      documents: patient.documents.map((d) => (d.id === docId ? { ...d, status: "verified" } : d)),
-    });
-    setPreviewDoc(null);
-    toast({
-      title: "Document Verified",
-      description: "Clinician confirmed AI extracted clinical metrics into official record.",
-      tone: "success",
-    });
-  };
-
-  const generateBriefing = () => {
-    if (!patient) return;
-    const age = ageFromDob(patient.dob);
-    const allergies = patient.allergies.length
-      ? patient.allergies.map((item) => `${item.allergen} (${item.severity})`).join(", ")
-      : "No known adverse drug reactions";
-    const conditions = patient.conditions.length
-      ? patient.conditions.map((item) => item.name).join(", ")
-      : "No chronic conditions documented";
-    const medications = patient.medications.filter((item) => item.active).length;
-
-    updatePatient(patient.id, {
-      aiBriefing: {
-        summary: `${patient.name}, ${age}-year-old ${patient.gender.toLowerCase()}, blood group ${patient.bloodGroup}. Allergies: ${allergies}. Comorbidities: ${conditions}. ${medications} active regular medications. Pre-operative checklist and airway assessment recommended prior to induction.`,
-        generatedAt: nowIso(),
-        reviewed: false,
-      },
-    });
-    toast({ title: "AI Briefing Generated", description: "Synthetic briefing ready for surgical review.", tone: "info" });
-  };
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState<Adding>(null);
+  const [f, setF] = useState({ a: "", b: "", c: "", sev: "moderate" as AllergySeverity, st: "managed" as ConditionStatus, phone: "", email: "", status: "active" as PatientStatus });
 
   if (!patient) {
     return (
-      <div className="mx-auto mt-12 max-w-lg rounded-2xl bg-[#18191d] p-8 text-center border border-[#28292e]">
-        <RxReader className="mx-auto h-8 w-8 text-[#8e8a83]" aria-hidden="true" />
-        <h1 className="mt-3 font-newsreader italic text-2xl text-[#e8e3da]">Patient not found</h1>
-        <p className="mt-1 text-sm text-[#8e8a83]">
-          No demonstration record exists for ID <span className="text-[#0059bb] font-mono">{patientId}</span>.
-        </p>
-        <ButtonLink href="/patients" size="sm" className="mt-5">
-          Back to Patients
-        </ButtonLink>
+      <div className="mx-auto max-w-[640px] py-16 text-center">
+        <p className="text-lg font-semibold">No patient with id {patientId}</p>
+        <Link href="/patients" className="mt-3 inline-block text-sm text-accent hover:underline">Back to patients</Link>
       </div>
     );
   }
 
-  const age = ageFromDob(patient.dob);
-  const hasSevereAllergy = patient.allergies.some((allergy) => allergy.severity === "severe");
+  const mine = cases.filter((c) => c.patientId === patient.id).sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const next = mine.find((c) => c.status === "scheduled" || c.status === "in_progress");
+  const ready = next ? caseReadiness(next) : null;
+  const done = next ? next.checklist.filter((i) => i.completed).length : 0;
+  const meds = patient.medications.filter((m) => m.active);
+  const severe = patient.allergies.some((a) => a.severity === "severe");
+  const patch = (p: Partial<Patient>, message: string) => { void updatePatient(patient.id, p); toast({ title: message, tone: "success" }); };
+
+  // the timeline: past surgeries first, then every operation booked in this system
+  const timeline = [
+    ...patient.pastSurgeries.map((s) => ({ key: s.id, title: s.procedure, when: s.date.slice(0, 4), note: s.surgeon, href: undefined as string | undefined, now: false })),
+    ...mine.map((c) => ({ key: c.id, title: c.procedure, when: formatDate(c.scheduledAt), note: c.status === "scheduled" ? "Booked" : c.status.replace("_", " "), href: c.status === "scheduled" ? `/planning/${c.id}` : `/surgical-cases/${c.id}`, now: c.id === next?.id })),
+  ];
+
+  function openEdit() { setF((s) => ({ ...s, phone: patient!.phone, email: patient!.email, status: patient!.status })); setEditing(true); }
+  function open(kind: Exclude<Adding, null>) { setF((s) => ({ ...s, a: "", b: "", c: "", sev: "moderate", st: "managed" })); setAdding(kind); }
+  function saveAdd() {
+    if (!adding || f.a.trim().length < 2) return;
+    const id = `${adding.slice(0, 2).toUpperCase()}-${f.a.trim().toLowerCase().replace(/\W+/g, "-")}`;
+    const today = new Date().toISOString().slice(0, 10);
+    if (adding === "allergy") patch({ allergies: [...patient!.allergies, { id, allergen: f.a.trim(), severity: f.sev, reaction: f.b.trim() || "Reaction not recorded", notedAt: today }] }, "Allergy added");
+    if (adding === "condition") patch({ conditions: [...patient!.conditions, { id, name: f.a.trim(), diagnosedAt: today, status: f.st }] }, "Condition added");
+    if (adding === "medicine") patch({ medications: [...patient!.medications, { id, name: f.a.trim(), dose: f.b.trim() || "Dose not recorded", frequency: f.c.trim() || "As directed", route: "Oral", active: true }] }, "Medicine added");
+    setAdding(null);
+  }
+  const addBtn = (kind: Exclude<Adding, null>) => (
+    <button type="button" onClick={() => open(kind)} className="flex h-8 items-center gap-1 rounded-full bg-elevated px-3 text-[13px] text-accent-ink transition-colors hover:bg-line" aria-label={`Add ${kind}`}><Plus className="h-3.5 w-3.5" aria-hidden="true" />Add</button>
+  );
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto">
-      {/* Back button & top bar */}
-      <div className="flex items-center justify-between">
-        <Link
-          href="/patients"
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8e8a83] hover:text-[#e8e3da] transition-colors"
-        >
-          <RxChevronRight className="rotate-180 h-3.5 w-3.5" /> Back to Patients
-        </Link>
-        <div className="flex items-center gap-2.5">
-          <Button variant="secondary" size="sm" onClick={openEdit}>
-            <RxPencil1 className="mr-1.5 h-3.5 w-3.5" /> Edit Record
-          </Button>
-          <ButtonLink href="/surgical-cases/new" size="sm" variant="primary">
-            <RxPlus className="mr-1.5 h-3.5 w-3.5" /> Schedule Surgery
-          </ButtonLink>
+    <div className="mx-auto max-w-[1100px] space-y-4 pb-16">
+      <Link href="/patients" className="inline-flex items-center gap-1 text-[15px] text-accent-ink">‹ Patients</Link>
+
+      <header className="flex items-center gap-4 pb-1">
+        <Avatar name={patient.name} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-[28px] font-semibold leading-tight sm:text-[32px]">{patient.name}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-[15px] text-ink-2">{patient.gender} <Badge variant={patient.status === "admitted" ? "navy" : "neutral"} dot>{STATUS_LABEL[patient.status]}</Badge></p>
         </div>
+        <Button variant="secondary" size="sm" onClick={openEdit}>Edit</Button>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6 md:gap-4 lg:grid-cols-12">
+        <Tile className="lg:col-span-3 md:col-span-3" icon={<UserRound />} color="orange" label="Age" value={ageFromDob(patient.dob)} />
+        <Tile className="lg:col-span-3 md:col-span-3" icon={<Scale />} color="teal" label="Weight" value={patient.weightKg ? <>{patient.weightKg}<span className="ml-1 text-[15px] font-normal text-ink-2">kg</span></> : "–"} />
+        <Tile className="lg:col-span-3 md:col-span-3" icon={<Droplet />} color="red" label="Blood group" value={patient.bloodGroup} />
+        <Tile className="lg:col-span-3 md:col-span-3" icon={<Hash />} color="gray" label="Record number" value={<span className="text-[20px]">{patient.mrn ?? patient.id}</span>} />
+
+        <Card className={`col-span-2 md:col-span-6 lg:col-span-5 ${severe ? "border border-critical/50" : ""}`} title="Allergies" icon={<AppIcon color={severe ? "red" : "green"} size="sm"><ShieldAlert /></AppIcon>} action={addBtn("allergy")}>
+          {patient.allergies.length === 0 ? <p className="text-[15px] text-ink-2">No known allergies</p> : (
+            <ul className="flex flex-wrap gap-2">
+              {patient.allergies.map((a) => (
+                <li key={a.id} className={`rounded-xl border px-3 py-2 ${SEV_STYLE[a.severity]}`}>
+                  <p className="text-[15px] font-semibold">{a.allergen}</p>
+                  <p className="text-[13px] text-ink-2"><span className={a.severity === "severe" ? "font-medium text-critical" : ""}>{a.severity[0].toUpperCase() + a.severity.slice(1)}</span> · {a.reaction}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-6 lg:col-span-7" title="Next operation" icon={<AppIcon color="indigo" size="sm"><Stethoscope /></AppIcon>}>
+          {next && ready ? (
+            <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
+              <Ring done={done} total={next.checklist.length} ok={ready.state === "ready"} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[17px] font-semibold leading-snug">{next.procedure}</p>
+                <p className="mt-0.5 text-[13px] text-ink-2">{formatDate(next.scheduledAt)}, {formatTime(next.scheduledAt)} · {next.orRoom} · {next.surgeon}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {next.status === "in_progress" ? <Badge variant="navy" dot>In surgery</Badge> : <Badge variant={ready.state === "ready" ? "success" : "danger"} dot>{ready.state === "ready" ? "Ready" : "Blocked"}</Badge>}
+                  {next.status === "scheduled" && ready.reasons[0] && <span className="text-[13px] text-critical">{ready.reasons[0]}{ready.reasons.length > 1 && ` +${ready.reasons.length - 1}`}</span>}
+                </div>
+              </div>
+              <ButtonLink href={next.status === "in_progress" ? `/theatre/${next.id}/display` : `/planning/${next.id}`} className="w-full sm:w-auto">{next.status === "in_progress" ? "Open display" : "Open checklist"}</ButtonLink>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3"><p className="text-[15px] text-ink-2">Nothing booked.</p><ButtonLink href="/surgical-cases/new" variant="secondary">Book an operation</ButtonLink></div>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-3 lg:col-span-4" title="Conditions" icon={<AppIcon color="pink" size="sm"><Stethoscope /></AppIcon>} action={addBtn("condition")}>
+          {patient.conditions.length === 0 ? <p className="text-[15px] text-ink-2">None recorded</p> : (
+            <ul className="flex flex-wrap gap-2">
+              {patient.conditions.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 rounded-full bg-elevated py-1.5 pl-3 pr-3.5 text-[14px]"><span className={`h-2 w-2 rounded-full ${COND_DOT[c.status]}`} aria-hidden="true" />{c.name}<span className="text-[12px] text-ink-3">{c.status}</span></li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-3 lg:col-span-4" title="Medicines" icon={<AppIcon color="purple" size="sm"><Pill /></AppIcon>} action={addBtn("medicine")}>
+          {meds.length === 0 ? <p className="text-[15px] text-ink-2">None</p> : (
+            <ul className="space-y-2">
+              {meds.map((m, i) => (
+                <li key={m.id} className="flex items-center gap-3 rounded-xl bg-elevated px-3 py-2.5">
+                  <AppIcon color={PILL_COLORS[i % PILL_COLORS.length]} size="sm"><Pill /></AppIcon>
+                  <span className="min-w-0"><span className="block truncate text-[15px] font-medium">{m.name} <span className="font-normal text-ink-2">{m.dose}</span></span><span className="block truncate text-[13px] text-ink-2">{m.frequency}</span></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-6 lg:col-span-4" title="Operations" icon={<AppIcon color="orange" size="sm"><Stethoscope /></AppIcon>}>
+          {timeline.length === 0 ? <p className="text-[15px] text-ink-2">None yet</p> : (
+            <ol className="relative ml-2 space-y-4 border-l border-line pl-5">
+              {timeline.map((t) => (
+                <li key={t.key} className="relative">
+                  <span className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-surface ${t.now ? "bg-accent" : "bg-ink-3"}`} aria-hidden="true" />
+                  {t.href ? <Link href={t.href} className="text-[15px] font-medium hover:text-accent-ink">{t.title}</Link> : <p className="text-[15px] font-medium">{t.title}</p>}
+                  <p className="text-[13px] text-ink-2">{t.when} · {t.note}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-6 lg:col-span-8" title="Background" icon={<AppIcon color="teal" size="sm"><FileText /></AppIcon>}>
+          <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-2">{patient.medicalHistory}</p>
+          {patient.documents.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {patient.documents.map((d) => <li key={d.id} className="flex items-center gap-2 rounded-lg bg-elevated px-3 py-2 text-[13px]"><FileText className="h-4 w-4 text-ink-3" aria-hidden="true" />{d.name}<span className="text-ink-3">{d.status === "verified" ? "checked" : d.status === "extracted" ? "read" : "uploaded"}</span></li>)}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="col-span-2 md:col-span-6 lg:col-span-12" title="Contact" icon={<AppIcon color="blue" size="sm"><Phone /></AppIcon>} action={<button type="button" onClick={openEdit} className="text-[13px] text-accent-ink">Edit</button>}>
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex items-center gap-3"><Phone className="h-4 w-4 text-ink-3" aria-hidden="true" /><div><dt className="text-[12px] text-ink-3">Phone</dt><dd className="text-[15px]">{patient.phone}</dd></div></div>
+            <div className="flex items-center gap-3"><Mail className="h-4 w-4 text-ink-3" aria-hidden="true" /><div className="min-w-0"><dt className="text-[12px] text-ink-3">Email</dt><dd className="truncate text-[15px]">{patient.email}</dd></div></div>
+            <div className="flex items-center gap-3"><UserRound className="h-4 w-4 text-ink-3" aria-hidden="true" /><div><dt className="text-[12px] text-ink-3">Status</dt><dd className="text-[15px]">{STATUS_LABEL[patient.status]}</dd></div></div>
+          </dl>
+        </Card>
       </div>
 
-      {/* Patient Identity Header */}
-      <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="flex items-center gap-4">
-            <Avatar name={patient.name} size="lg" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-newsreader italic text-3xl md:text-4xl text-[#e8e3da]">{patient.name}</h1>
-                <PatientStatusBadge status={patient.status} />
-                <Badge variant="neutral" className="font-mono">
-                  {patient.id}
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-[#8e8a83]">
-                {age} yrs · Born {formatDate(patient.dob)} · {patient.gender} · Blood Group:{" "}
-                <span className="font-mono font-bold text-[#e8e3da]">{patient.bloodGroup}</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-6 text-xs text-[#8e8a83] border-t border-[#28292e] pt-4 md:border-t-0 md:pt-0">
-            <div>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Phone</span>
-              <span className="font-medium text-[#e8e3da] flex items-center gap-1.5 mt-0.5">
-                <RxChatBubble className="h-3.5 w-3.5 text-[#006670]" /> {patient.phone}
-              </span>
-            </div>
-            <div>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Email</span>
-              <span className="font-medium text-[#e8e3da] flex items-center gap-1.5 mt-0.5">
-                <RxEnvelopeClosed className="h-3.5 w-3.5 text-[#006670]" /> {patient.email}
-              </span>
-            </div>
-            <div>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Active Cases</span>
-              <span className="font-mono font-bold text-[#0059bb] mt-0.5 block">{patientCases.length} scheduled</span>
-            </div>
-          </div>
+      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit contact" size="sm"
+        footer={<><Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button><Button onClick={() => { patch({ phone: f.phone, email: f.email, status: f.status }, "Saved"); setEditing(false); }}>Save</Button></>}>
+        <div className="space-y-3">
+          <Input aria-label="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className="h-12" />
+          <Input aria-label="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className="h-12" />
+          <Select aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as PatientStatus })} className="h-12">
+            {(Object.keys(STATUS_LABEL) as PatientStatus[]).map((k) => <option key={k} value={k}>{STATUS_LABEL[k]}</option>)}
+          </Select>
         </div>
-      </div>
+      </Dialog>
 
-      {/* Allergy Alert Banner */}
-      {patient.allergies.length > 0 ? (
-        <div className="rounded-2xl bg-[#f26a4b]/10 p-4 border border-[#f26a4b]/30">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#f26a4b]">
-              <RxExclamationTriangle className="h-4 w-4" />
-              <span>{hasSevereAllergy ? "HIGH-RISK ALLERGY WARNING" : "DOCUMENTED ALLERGIES"}</span>
-            </div>
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              {patient.allergies.map((allergy) => (
-                <div
-                  key={allergy.id}
-                  className="flex items-center gap-1.5 rounded-full bg-[#18191d] border border-[#28292e] px-3 py-1 text-xs"
-                >
-                  <span className="font-semibold text-[#e8e3da]">{allergy.allergen}</span>
-                  <SeverityBadge severity={allergy.severity} />
-                  <span className="font-mono text-[11px] text-[#8e8a83]">({allergy.reaction})</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 rounded-2xl bg-[#141519] border border-[#28292e] p-3 text-xs text-[#8e8a83]">
-          <RxCheck className="h-4 w-4 text-[#10b981]" />
-          <span>No known drug or environmental allergies on record.</span>
-        </div>
-      )}
-
-      {/* Tabs Interface */}
-      <Tabs defaultValue="overview" value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="history">Medical History</TabsTrigger>
-          <TabsTrigger value="cases">Surgical Cases ({patientCases.length})</TabsTrigger>
-          <TabsTrigger value="documents">Documents ({patient.documents.length})</TabsTrigger>
-          <TabsTrigger value="activity">Activity & Audit</TabsTrigger>
-        </TabsList>
-
-        {/* TAB 1: OVERVIEW */}
-        <TabsContent value="overview">
-          <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-            <div className="space-y-6">
-              {/* AI Briefing */}
-              <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-newsreader italic text-xl text-[#e8e3da]">Pre-Operative Briefing</h3>
-                    <p className="text-xs text-[#8e8a83]">Clinical summary synthesized from chart history and medications</p>
-                  </div>
-                  {patient.aiBriefing && (
-                    <Badge variant={patient.aiBriefing.reviewed ? "success" : "warning"} dot>
-                      {patient.aiBriefing.reviewed ? "Clinician Verified" : "Awaiting Verification"}
-                    </Badge>
-                  )}
-                </div>
-
-                {patient.aiBriefing ? (
-                  <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-3">
-                    <p className="text-xs leading-relaxed text-[#e8e3da]">
-                      {patient.aiBriefing.summary}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#28292e] pt-3 text-[11px] text-[#8e8a83]">
-                      <span className="flex items-center gap-1.5 font-mono text-[10px]">
-                        <RxClock className="h-3 w-3" /> Generated {formatDateTime(patient.aiBriefing.generatedAt)}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {!patient.aiBriefing.reviewed && (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            className="h-7 text-xs"
-                            onClick={() => {
-                              updatePatient(patient.id, {
-                                aiBriefing: { ...patient.aiBriefing!, reviewed: true },
-                              });
-                              toast({
-                                title: "Briefing Verified",
-                                description: "Marked pre-op briefing as reviewed by clinician.",
-                                tone: "success",
-                              });
-                            }}
-                          >
-                            <RxCheck className="mr-1" /> Mark Clinician Reviewed
-                          </Button>
-                        )}
-                        <Button variant="secondary" size="sm" className="h-7 text-xs" onClick={generateBriefing}>
-                          <RxReload className="mr-1" /> Regenerate
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <EmptyState
-                    icon={<RxReader className="h-5 w-5" />}
-                    title="No briefing generated"
-                    description="Create an instant pre-op briefing from patient history and medications."
-                    action={
-                      <Button variant="secondary" size="sm" onClick={generateBriefing}>
-                        <RxReload className="mr-1.5" /> Generate Briefing
-                      </Button>
-                    }
-                  />
-                )}
-                <p className="font-mono text-[10px] text-[#8e8a83]">
-                  Safety Notice: Pre-operative briefings are generated for demonstration purposes only. Clinical decision-making must rely on primary source documents.
-                </p>
-              </div>
-
-              {/* Quick Summary of Conditions & Meds */}
-              <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Clinical Snapshot</h3>
-                <p className="text-xs text-[#8e8a83] mb-4">Immediate surgical clearance indicators</p>
-                <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Active Conditions</span>
-                    <p className="font-newsreader italic text-3xl text-[#e8e3da] mt-1">{patient.conditions.length}</p>
-                    <p className="text-[11px] text-[#8e8a83] mt-1 truncate">
-                      {patient.conditions.map((c) => c.name).join(", ") || "None"}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Prescribed Medications</span>
-                    <p className="font-newsreader italic text-3xl text-[#e8e3da] mt-1">
-                      {patient.medications.filter((m) => m.active).length}
-                    </p>
-                    <p className="text-[11px] text-[#8e8a83] mt-1 truncate">
-                      {patient.medications.filter((m) => m.active).map((m) => m.name).join(", ") || "None"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Sidebar Overview Column */}
-            <div className="space-y-6">
-              <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-3">Scheduled Procedures</h3>
-                {patientCases.length === 0 ? (
-                  <p className="text-xs text-[#8e8a83] py-2">No procedures currently booked.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {patientCases.map((c) => (
-                      <Link
-                        key={c.id}
-                        href={`/surgical-cases/${c.id}`}
-                        className="block p-3.5 rounded-xl bg-[#141519] border border-[#28292e] hover:border-[#383a42] transition-colors"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#e8e3da] truncate">{c.procedure}</span>
-                          <CaseStatusBadge status={c.status} />
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-[#8e8a83]">
-                          <span>{formatDate(c.scheduledAt)}</span>
-                          <span className="text-[#006670] font-bold">{c.orRoom}</span>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-3">Next of Kin & Emergency</h3>
-                <div className="space-y-2.5 text-xs text-[#8e8a83]">
-                  <div className="flex justify-between py-1.5 border-b border-[#28292e]">
-                    <span>Emergency Contact</span>
-                    <span className="text-[#e8e3da]">Primary Caregiver</span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#28292e]">
-                    <span>Consent on File</span>
-                    <span className="text-[#10b981] font-medium">Verified Signed</span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#28292e]">
-                    <span>Biometric Verification</span>
-                    <span className="text-[#0059bb] font-medium">Wristband Matched</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* TAB 2: MEDICAL HISTORY */}
-        <TabsContent value="history">
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Diagnosed Medical Conditions</h3>
-              <p className="text-xs text-[#8e8a83] mb-4">Active and past comorbidities</p>
-              <ul className="space-y-2">
-                {patient.conditions.map((cond) => (
-                  <li
-                    key={cond.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-[#141519] border border-[#28292e]"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-[#e8e3da]">{cond.name}</p>
-                      <p className="font-mono text-[11px] text-[#8e8a83]">Diagnosed: {formatDate(cond.diagnosedAt)}</p>
-                    </div>
-                    <span className={`font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${conditionTone[cond.status]}`}>
-                      {cond.status}
-                    </span>
-                  </li>
-                ))}
-                {patient.conditions.length === 0 && (
-                  <p className="text-xs text-[#8e8a83] py-4 text-center">No conditions recorded.</p>
-                )}
-              </ul>
-            </div>
-
-            <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Past Surgical Interventions</h3>
-              <p className="text-xs text-[#8e8a83] mb-4">Previous operative notes and complications</p>
-              <ul className="space-y-2">
-                {patient.pastSurgeries.map((surg) => (
-                  <li
-                    key={surg.id}
-                    className="p-3 rounded-xl bg-[#141519] border border-[#28292e] flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-[#e8e3da]">{surg.procedure}</p>
-                      <p className="text-[11px] text-[#8e8a83]">Surgeon: {surg.surgeon}</p>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#8e8a83]">{formatDate(surg.date)}</span>
-                  </li>
-                ))}
-                {patient.pastSurgeries.length === 0 && (
-                  <p className="text-xs text-[#8e8a83] py-4 text-center">No prior surgeries reported.</p>
-                )}
-              </ul>
-            </div>
-
-            <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] md:col-span-2">
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-4">Active Therapeutics & Medications</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#28292e] font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">
-                      <th className="pb-3">Medication</th>
-                      <th className="pb-3">Dose</th>
-                      <th className="pb-3">Frequency</th>
-                      <th className="pb-3">Route</th>
-                      <th className="pb-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#28292e]">
-                    {patient.medications.map((med) => (
-                      <tr key={med.id}>
-                        <td className="py-3 font-medium text-[#e8e3da]">{med.name}</td>
-                        <td className="py-3 text-[#8e8a83]">{med.dose}</td>
-                        <td className="py-3 text-[#8e8a83]">{med.frequency}</td>
-                        <td className="py-3 text-[#8e8a83]">{med.route}</td>
-                        <td className="py-3 text-right">
-                          <Badge variant={med.active ? "success" : "neutral"}>
-                            {med.active ? "Active" : "Held Pre-Op"}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                    {patient.medications.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="py-4 text-center text-[#8e8a83]">
-                          No medications documented.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* TAB 3: SURGICAL CASES */}
-        <TabsContent value="cases">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] overflow-hidden">
-            <div className="p-6 flex items-center justify-between border-b border-[#28292e]">
-              <div>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da]">Theatre Case History</h3>
-                <p className="text-xs text-[#8e8a83]">Associated surgical procedures, operative episodes, and theatre assignments.</p>
-              </div>
-              <ButtonLink href="/surgical-cases/new" size="sm" variant="primary">
-                <RxPlus className="mr-1" /> New Case
-              </ButtonLink>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#28292e] font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">
-                    <th className="p-4">Case ID</th>
-                    <th className="p-4">Procedure</th>
-                    <th className="p-4">Surgeon</th>
-                    <th className="p-4">Theatre Suite</th>
-                    <th className="p-4">Scheduled Time</th>
-                    <th className="p-4">Checklist</th>
-                    <th className="p-4">Status</th>
-                    <th className="p-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#28292e]">
-                  {patientCases.map((c) => {
-                    const checklistComplete = c.checklist.filter((item) => item.completed).length;
-                    return (
-                      <tr key={c.id} className="hover:bg-[#141519] transition-colors">
-                        <td className="p-4 font-mono font-bold text-[#0059bb]">{c.id}</td>
-                        <td className="p-4 font-medium text-[#e8e3da]">{c.procedure}</td>
-                        <td className="p-4 text-[#8e8a83]">{c.surgeon}</td>
-                        <td className="p-4 font-mono font-semibold text-[#006670]">{c.orRoom}</td>
-                        <td className="p-4 font-mono text-[#8e8a83]">{formatDateTime(c.scheduledAt)}</td>
-                        <td className="p-4 font-mono text-[11px] text-[#8e8a83]">
-                          {checklistComplete}/{c.checklist.length} items
-                        </td>
-                        <td className="p-4">
-                          <CaseStatusBadge status={c.status} />
-                        </td>
-                        <td className="p-4 text-right">
-                          <ButtonLink href={`/surgical-cases/${c.id}`} variant="secondary" size="sm">
-                            Open Case
-                          </ButtonLink>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {patientCases.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="p-8 text-center text-[#8e8a83]">
-                        No surgical cases recorded for this patient.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* TAB 4: DOCUMENTS & AI EXTRACTION */}
-        <TabsContent value="documents">
-          <div className="space-y-6">
-            <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="font-newsreader italic text-xl text-[#e8e3da]">Clinical Document Upload & Intelligent OCR</h3>
-                  <p className="text-xs text-[#8e8a83]">Upload referral letters, lab blood panels, MRI imaging notes (PDF format).</p>
-                </div>
-                <Button size="sm" variant="primary" onClick={() => fileRef.current?.click()}>
-                  <RxUpload className="mr-1.5" /> Upload PDF
-                </Button>
-              </div>
-
-              <div
-                onClick={() => fileRef.current?.click()}
-                className="cursor-pointer rounded-2xl border-2 border-dashed border-[#28292e] hover:border-[#0059bb] bg-[#141519] p-8 text-center transition-all"
-              >
-                <RxUpload className="mx-auto h-8 w-8 text-[#0059bb]" />
-                <p className="mt-2 text-xs font-semibold text-[#e8e3da]">
-                  Click to select or drag and drop pre-operative PDFs here
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[#8e8a83]">
-                  Accepts PDF files up to 25 MB. Text extraction occurs automatically via mock AI.
-                </p>
-              </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/pdf"
-                className="sr-only"
-                onChange={(e) => {
-                  uploadDocument(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-
-            {/* Document List */}
-            <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Ingested Records & Extraction Status</h3>
-              <p className="text-xs text-[#8e8a83] mb-4">All documents require clinician confirmation before entering the medical record.</p>
-
-              <div className="space-y-3">
-                {patient.documents.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0059bb]/15 border border-[#0059bb]/30 text-[#0059bb] shrink-0">
-                          <RxReader className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#e8e3da] truncate">{doc.name}</p>
-                          <p className="font-mono text-[11px] text-[#8e8a83]">
-                            {doc.sizeKb} KB · Uploaded {formatDate(doc.uploadedAt)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <DocumentStatusBadge status={doc.status} />
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="h-8 text-xs"
-                          onClick={() => setPreviewDoc(doc)}
-                        >
-                          <RxEyeOpen className="mr-1" /> Preview Extracted Data
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-[#f26a4b] hover:bg-[#f26a4b]/10"
-                          onClick={() => removeDocument(doc.id)}
-                        >
-                          <RxTrash className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* AI Extraction Preview */}
-                    {doc.extractedSummary && (
-                      <div className="rounded-xl bg-[#18191d] border border-[#28292e] p-3 text-xs">
-                        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#006670] mb-1.5">
-                          <span>Simulated AI Extraction (Confidence: 94%)</span>
-                          {doc.status === "verified" ? (
-                            <span className="text-[#10b981] flex items-center gap-1 font-bold">
-                              <RxCheck className="h-3 w-3" /> Clinician Verified
-                            </span>
-                          ) : (
-                            <span className="text-amber-400 flex items-center gap-1 font-bold">
-                              <RxExclamationTriangle className="h-3 w-3" /> Unverified Draft
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[#8e8a83] leading-relaxed">{doc.extractedSummary}</p>
-                        {doc.status !== "verified" && (
-                          <div className="mt-2.5 flex items-center justify-between pt-2.5 border-t border-[#28292e]">
-                            <span className="font-mono text-[10px] text-[#8e8a83]">
-                              Safety protocol: Manually confirm extraction against original scan.
-                            </span>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              className="h-6 text-[10px] px-2.5"
-                              onClick={() => verifyDocument(doc.id)}
-                            >
-                              Confirm & Verify
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-
-                {patient.documents.length === 0 && (
-                  <p className="text-center text-xs text-[#8e8a83] py-8">
-                    No documents uploaded yet. Upload MRI scans or laboratory PDFs above.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* TAB 5: ACTIVITY & AUDIT */}
-        <TabsContent value="activity">
-          <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Audit Log & Patient Timeline</h3>
-            <p className="text-xs text-[#8e8a83] mb-6">Complete chronological trace of all admissions, edits, and clinical actions.</p>
-
-            <div className="space-y-4">
-              <div className="flex items-start gap-3.5 text-xs border-l-2 border-[#0059bb] pl-4 py-1">
-                <RxCheckCircled className="h-4 w-4 text-[#0059bb] shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-[#e8e3da]">Record Hydrated / Verified</p>
-                  <p className="text-[#8e8a83] text-[11px]">Demographic & allergy profile accessed in session.</p>
-                  <p className="text-[10px] text-[#8e8a83] font-mono mt-0.5">{formatDateTime(patient.updatedAt)}</p>
-                </div>
-              </div>
-
-              {patient.documents.map((d) => (
-                <div key={d.id} className="flex items-start gap-3.5 text-xs border-l-2 border-[#28292e] pl-4 py-1">
-                  <RxReader className="h-4 w-4 text-[#8e8a83] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-[#e8e3da]">Document Processed: {d.name}</p>
-                    <p className="text-[#8e8a83] text-[11px]">
-                      Status: {d.status === "verified" ? "Confirmed by clinician" : "AI text extraction completed"}
-                    </p>
-                    <p className="text-[10px] text-[#8e8a83] font-mono mt-0.5">{formatDateTime(d.uploadedAt)}</p>
-                  </div>
-                </div>
-              ))}
-
-              {patientCases.map((c) => (
-                <div key={c.id} className="flex items-start gap-3.5 text-xs border-l-2 border-[#006670] pl-4 py-1">
-                  <RxCalendar className="h-4 w-4 text-[#006670] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-[#e8e3da]">Surgery Scheduled: {c.procedure}</p>
-                    <p className="text-[#8e8a83] text-[11px]">Booked for {c.orRoom} under {c.surgeon}.</p>
-                    <p className="text-[10px] text-[#8e8a83] font-mono mt-0.5">{formatDateTime(c.scheduledAt)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </TabsContent>
-      </Tabs>
-
-      {/* Document Preview & Verification Dialog */}
-      {previewDoc && (
-        <Dialog
-          open={Boolean(previewDoc)}
-          onOpenChange={(open) => !open && setPreviewDoc(null)}
-          title={`Document Preview: ${previewDoc.name}`}
-          description={`Size: ${previewDoc.sizeKb} KB · Ingested ${formatDate(previewDoc.uploadedAt)}`}
-          size="lg"
-          footer={
-            <div className="flex items-center justify-between w-full">
-              <Button variant="ghost" size="sm" onClick={() => setPreviewDoc(null)}>
-                Close Preview
-              </Button>
-              {previewDoc.status !== "verified" ? (
-                <Button variant="primary" size="sm" onClick={() => verifyDocument(previewDoc.id)}>
-                  <RxCheck className="mr-1.5" /> Verify & Incorporate into Record
-                </Button>
-              ) : (
-                <span className="font-mono text-xs text-[#10b981] font-bold flex items-center gap-1.5">
-                  <RxCheckCircled /> Verified by Clinician
-                </span>
-              )}
-            </div>
-          }
-        >
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-[#141519] border border-[#28292e] p-6 text-xs leading-relaxed text-[#8e8a83]">
-              <div className="border-b border-[#28292e] pb-3 mb-3 text-[#e8e3da] flex justify-between font-mono text-[11px]">
-                <span>ST. MARTIN&apos;S TEACHING HOSPITAL · PATHOLOGY & RADIOLOGY</span>
-                <span className="text-[#f26a4b] font-bold">CONFIDENTIAL PHI</span>
-              </div>
-              <p>PATIENT: {patient.name} ({patient.id})</p>
-              <p>DOB: {patient.dob} | BLOOD: {patient.bloodGroup}</p>
-              <p className="mt-3 text-[#e8e3da] font-semibold">DIAGNOSTIC FINDINGS SUMMARY:</p>
-              <p className="mt-1">{previewDoc.extractedSummary || "Biochemical panel and pre-op clearance tests within normal limits."}</p>
-              <p className="mt-2 text-[#f26a4b] font-bold">
-                ALLERGY CAUTION: {patient.allergies.map((a) => a.allergen).join(", ") || "NIL"}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-[#18191d] border border-[#28292e] p-3.5 text-xs">
-              <h4 className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#006670] flex items-center gap-1.5">
-                <RxExclamationTriangle /> Human-in-the-Loop Review Standard
-              </h4>
-              <p className="mt-1 text-[#8e8a83] leading-relaxed">
-                Extracted fields have been highlighted above. Please confirm that laboratory results match the certified pathology report before accepting into the patient chart.
-              </p>
-            </div>
-          </div>
-        </Dialog>
-      )}
-
-      {/* Edit Record Modal */}
-      <Dialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        title={`Edit Patient: ${patient.name}`}
-        description="Update demographic details and active admission status."
-        size="md"
-        footer={
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setEditOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" onClick={saveEdit}>
-              Save Changes
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4 py-1">
-          <Field label="Phone Contact">
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
-          </Field>
-          <Field label="Email Address">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
-          </Field>
-          <Field label="Admission Status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value as PatientStatus)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]">
-              <option value="active">Active Outpatient</option>
-              <option value="admitted">Admitted Inpatient</option>
-              <option value="inactive">Inactive / Discharged</option>
-            </Select>
-          </Field>
+      <Dialog open={!!adding} onClose={() => setAdding(null)} title={adding === "allergy" ? "Add allergy" : adding === "condition" ? "Add condition" : "Add medicine"} size="sm"
+        footer={<><Button variant="ghost" onClick={() => setAdding(null)}>Cancel</Button><Button disabled={f.a.trim().length < 2} onClick={saveAdd}>Add</Button></>}>
+        <div className="space-y-3">
+          <Input autoFocus aria-label="Name" placeholder={adding === "allergy" ? "What are they allergic to?" : adding === "condition" ? "Condition" : "Medicine"} value={f.a} onChange={(e) => setF({ ...f, a: e.target.value })} className="h-12" />
+          {adding === "allergy" && (<>
+            <Select aria-label="How severe" value={f.sev} onChange={(e) => setF({ ...f, sev: e.target.value as AllergySeverity })} className="h-12"><option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option></Select>
+            <Input aria-label="Reaction" placeholder="What happens (for example anaphylaxis)" value={f.b} onChange={(e) => setF({ ...f, b: e.target.value })} className="h-12" />
+          </>)}
+          {adding === "condition" && (
+            <Select aria-label="How is it" value={f.st} onChange={(e) => setF({ ...f, st: e.target.value as ConditionStatus })} className="h-12"><option value="managed">Managed</option><option value="controlled">Controlled</option><option value="monitoring">Monitoring</option><option value="resolved">Resolved</option></Select>
+          )}
+          {adding === "medicine" && (<>
+            <Input aria-label="Dose" placeholder="Dose (for example 5 mg)" value={f.b} onChange={(e) => setF({ ...f, b: e.target.value })} className="h-12" />
+            <Input aria-label="How often" placeholder="How often (for example once daily)" value={f.c} onChange={(e) => setF({ ...f, c: e.target.value })} className="h-12" />
+          </>)}
         </div>
       </Dialog>
     </div>

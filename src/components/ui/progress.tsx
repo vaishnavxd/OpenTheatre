@@ -13,10 +13,10 @@ export function Progress({
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)));
   const tones = {
-    teal: "bg-[#006670]",
-    navy: "bg-[#0059bb]",
-    warning: "bg-[#f59e0b]",
-    danger: "bg-[#f26a4b]",
+    teal: "bg-accent",
+    navy: "bg-accent",
+    warning: "bg-warn",
+    danger: "bg-critical",
   };
   return (
     <div
@@ -25,7 +25,7 @@ export function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label ?? "Progress"}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[#28292e]", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-line", className)}
     >
       <div
         className={cn("h-full rounded-full transition-all duration-300 ease-out", tones[tone])}

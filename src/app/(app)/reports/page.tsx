@@ -106,21 +106,21 @@ export default function ReportsPage() {
     <div className="space-y-8 max-w-[1600px] mx-auto">
       <div className="no-print">
         <PageHeader
-          eyebrow="Clinical Analytics & Operations Audit"
-          title="Theatre Intelligence Reports"
-          description={`Statistical throughput, room utilization, and documentation compliance for ${HOSPITAL_NAME}.`}
+          eyebrow="Reports"
+          title="Theatre reports"
+          description={`Case volume, room use and documentation turnaround for ${HOSPITAL_NAME}.`}
           actions={
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center gap-1 rounded-xl bg-[#141519] border border-[#28292e] p-1 text-xs">
+              <div className="inline-flex items-center gap-1 rounded-xl bg-inset border border-line p-1 text-xs">
                 {(["7d", "30d", "90d", "ytd"] as const).map((range) => (
                   <button
                     key={range}
                     type="button"
                     onClick={() => setDateRange(range)}
-                    className={`rounded-lg px-3.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    className={`rounded-lg px-3.5 py-1.5 font-mono text-[10px] font-semibold transition-all ${
                       dateRange === range
-                        ? "bg-[#0059bb] text-white shadow-md shadow-[#0059bb]/20 font-bold"
-                        : "text-[#8e8a83] hover:text-[#e8e3da]"
+                        ? "bg-accent text-white font-semibold"
+                        : "text-ink-2 hover:text-ink"
                     }`}
                   >
                     {range === "7d" ? "7 Days" : range === "30d" ? "30 Days" : range === "90d" ? "Quarter" : "YTD"}
@@ -179,20 +179,20 @@ export default function ReportsPage() {
       </div>
 
       {/* Recharts Grid (5 Required Charts) */}
-      <div className="grid gap-7 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-7 md:grid-cols-2">
         {/* Chart 1: Surgeries Over Time */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Weekly Volume</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Surgeries Over Time</h3>
+            <p className="text-xs font-medium text-ink-2">Weekly Volume</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Surgeries Over Time</h3>
           </div>
           <div>
-            <div className="mb-3 flex items-center justify-between font-mono text-[10px] text-[#8e8a83]">
+            <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-ink-2">
               <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-[#1f2026]" /> Scheduled
+                <span className="size-2 rounded-full bg-elevated" /> Scheduled
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-[#0059bb]" /> Completed
+                <span className="size-2 rounded-full bg-accent" /> Completed
               </span>
             </div>
             <CaseVolumeChart data={analyticsSeries.weeklyCases} height={210} />
@@ -200,18 +200,18 @@ export default function ReportsPage() {
         </div>
 
         {/* Chart 2: Procedures by Category */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Case Mix</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Procedures by Specialty</h3>
+            <p className="text-xs font-medium text-ink-2">Case Mix</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Procedures by Specialty</h3>
           </div>
           <div className="grid grid-cols-2 items-center gap-4">
             <EventMixChart data={procedureCategoriesData} height={200} />
             <div className="space-y-2 text-xs">
               {procedureCategoriesData.map((cat, i) => (
-                <div key={i} className="flex justify-between items-center text-[#8e8a83]">
+                <div key={i} className="flex justify-between items-center text-ink-2">
                   <span className="truncate font-sans">{cat.name}</span>
-                  <span className="tabular-nums font-mono text-[#e8e3da] font-bold">{cat.value}%</span>
+                  <span className="tabular-nums font-mono text-ink font-semibold">{cat.value}%</span>
                 </div>
               ))}
             </div>
@@ -219,27 +219,27 @@ export default function ReportsPage() {
         </div>
 
         {/* Chart 3: Operating Room Utilization */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Suite Occupancy</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Operating Room Fleet Utilization</h3>
+            <p className="text-xs font-medium text-ink-2">Suite Occupancy</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Operating Room Fleet Utilization</h3>
           </div>
           <OrUtilizationChart data={orUtilizationData} height={210} />
         </div>
 
         {/* Chart 4: Case Status Distribution */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Operational Flow</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Case Status Distribution</h3>
+            <p className="text-xs font-medium text-ink-2">Operational Flow</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Case Status Distribution</h3>
           </div>
           <div className="grid grid-cols-2 items-center gap-4">
             <EventMixChart data={caseStatusDistribution} height={200} />
             <div className="space-y-2 text-xs">
               {caseStatusDistribution.map((st, i) => (
-                <div key={i} className="flex justify-between items-center text-[#8e8a83]">
+                <div key={i} className="flex justify-between items-center text-ink-2">
                   <span className="truncate font-sans">{st.name}</span>
-                  <span className="tabular-nums font-mono text-[#e8e3da] font-bold">{st.value} cases</span>
+                  <span className="tabular-nums font-mono text-ink font-semibold">{st.value} cases</span>
                 </div>
               ))}
             </div>
@@ -247,22 +247,22 @@ export default function ReportsPage() {
         </div>
 
         {/* Chart 5: Planned vs. Actual Duration (Span 2 Cols) */}
-        <div className="md:col-span-2 rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="md:col-span-2 rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Variance Analysis</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Planned vs. Actual Phase Duration</h3>
+            <p className="text-xs font-medium text-ink-2">Variance Analysis</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Planned vs. Actual Phase Duration</h3>
           </div>
           <div>
-            <div className="mb-3 flex items-center justify-between text-xs text-[#8e8a83]">
-              <div className="flex items-center gap-4 font-mono text-[10px]">
+            <div className="mb-3 flex items-center justify-between text-xs text-ink-2">
+              <div className="flex items-center gap-4 font-mono text-[11px]">
                 <span className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-[#1f2026]" /> Planned Target
+                  <span className="size-2 rounded-full bg-elevated" /> Planned Target
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-[#0059bb]" /> Actual Recorded Minutes
+                  <span className="size-2 rounded-full bg-accent" /> Actual Recorded Minutes
                 </span>
               </div>
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#006670]">High Correlation (R² = 0.94)</span>
+              <span className="text-xs font-medium text-accent">High Correlation (R² = 0.94)</span>
             </div>
             <CumulativeMinutesChart data={plannedVsActualData} height={230} />
           </div>
@@ -270,14 +270,14 @@ export default function ReportsPage() {
       </div>
 
       {/* Additional Reports */}
-      <div className="grid gap-7 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-7 md:grid-cols-2">
         {/* Surgeon Caseload */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Clinicians</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Surgeon Caseload Activity</h3>
+            <p className="text-xs font-medium text-ink-2">Clinicians</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Surgeon Caseload Activity</h3>
           </div>
-          <div className="divide-y divide-[#28292e]">
+          <div className="divide-y divide-line">
             {[
               { name: "Dr. Amina Haddad", specialty: "Orthopaedics", cases: 14, onTime: "96%" },
               { name: "Mr. Ronald Miller", specialty: "General Surgery", cases: 11, onTime: "91%" },
@@ -286,12 +286,12 @@ export default function ReportsPage() {
             ].map((s, idx) => (
               <div key={idx} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da] font-sans">{s.name}</p>
-                  <p className="text-xs text-[#8e8a83] font-sans">{s.specialty}</p>
+                  <p className="font-semibold text-sm text-ink font-sans">{s.name}</p>
+                  <p className="text-xs text-ink-2 font-sans">{s.specialty}</p>
                 </div>
                 <div className="text-right tabular-nums text-xs">
-                  <span className="text-[#e8e3da] font-mono font-bold">{s.cases} procedures</span>
-                  <p className="text-[#10b981] font-mono text-[10px] font-bold">{s.onTime} on-time</p>
+                  <span className="text-ink font-mono font-semibold">{s.cases} procedures</span>
+                  <p className="text-ok font-mono text-[11px] font-semibold">{s.onTime} on-time</p>
                 </div>
               </div>
             ))}
@@ -299,32 +299,32 @@ export default function ReportsPage() {
         </div>
 
         {/* Documentation Audit */}
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Compliance</p>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Operative Documentation Audit</h3>
+            <p className="text-xs font-medium text-ink-2">Compliance</p>
+            <h3 className="font-display text-xl text-ink mt-0.5">Operative Documentation Audit</h3>
           </div>
           <div className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-2">
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#8e8a83] font-sans">Notes completed same-day</span>
-                <span className="tabular-nums font-mono font-bold text-[#10b981]">94.2%</span>
+                <span className="text-ink-2 font-sans">Notes completed same-day</span>
+                <span className="tabular-nums font-mono font-semibold text-ok">94.2%</span>
               </div>
               <Progress value={94.2} className="h-2" tone="teal" />
             </div>
 
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-2">
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#8e8a83] font-sans">Checklist sign-in adherence</span>
-                <span className="tabular-nums font-mono font-bold text-[#10b981]">100.0%</span>
+                <span className="text-ink-2 font-sans">Checklist sign-in adherence</span>
+                <span className="tabular-nums font-mono font-semibold text-ok">100.0%</span>
               </div>
               <Progress value={100} className="h-2" tone="teal" />
             </div>
 
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-2">
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#8e8a83] font-sans">Event verification rate</span>
-                <span className="tabular-nums font-mono font-bold text-[#f59e0b]">92.5%</span>
+                <span className="text-ink-2 font-sans">Event verification rate</span>
+                <span className="tabular-nums font-mono font-semibold text-warn">92.5%</span>
               </div>
               <Progress value={92.5} className="h-2" tone="warning" />
             </div>

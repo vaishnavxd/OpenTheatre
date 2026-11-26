@@ -1,5 +1,6 @@
 "use client";
 
+import { useOverride } from "@/components/shared/use-override";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -71,6 +72,7 @@ export default function CaseDetailPage() {
     startSession,
   } = useAppData();
 
+  const { guard, dialog } = useOverride();
   const surgicalCase = caseById(caseId);
   const patient = surgicalCase ? patientById(surgicalCase.patientId) : undefined;
   const caseEvents = surgicalCase ? eventsForCase(surgicalCase.id) : [];
@@ -84,13 +86,13 @@ export default function CaseDetailPage() {
 
   if (!surgicalCase) {
     return (
-      <div className="mx-auto mt-12 max-w-lg rounded-2xl bg-[#18191d] p-8 text-center border border-[#28292e]">
-        <RxCalendar className="mx-auto h-8 w-8 text-[#8e8a83]" aria-hidden="true" />
-        <h1 className="mt-3 font-newsreader italic text-xl text-[#e8e3da]">Case not found</h1>
-        <p className="mt-1 text-sm text-[#8e8a83] font-sans">
-          No demonstration case exists for ID <span className="text-[#0059bb] font-mono font-bold">{caseId}</span>.
+      <div className="mx-auto mt-12 max-w-lg rounded-xl bg-surface p-8 text-center border border-line">
+        <RxCalendar className="mx-auto h-8 w-8 text-ink-2" aria-hidden="true" />
+        <h1 className="mt-3 font-display text-xl text-ink">Case not found</h1>
+        <p className="mt-1 text-sm text-ink-2 font-sans">
+          No demonstration case exists for ID <span className="text-accent font-mono font-semibold">{caseId}</span>.
         </p>
-        <ButtonLink href="/surgical-cases" size="md" className="mt-5 rounded-xl font-bold">
+        <ButtonLink href="/surgical-cases" size="md" className="mt-5 rounded-xl font-semibold">
           Back to Surgical Cases
         </ButtonLink>
       </div>
@@ -113,8 +115,9 @@ export default function CaseDetailPage() {
       )
     : 0;
 
-  const handleStartSession = () => {
-    startSession(surgicalCase.id);
+  const handleStartSession = async () => {
+    const ok = await guard((reason) => startSession(surgicalCase.id, reason ? { reason } : undefined), "This case is blocked", "Start anyway");
+    if (!ok) return;
     toast({
       title: "Operating Session Started",
       description: `${surgicalCase.procedure} active in ${surgicalCase.orRoom}. Ambient capture engaged.`,
@@ -136,11 +139,12 @@ export default function CaseDetailPage() {
 
   return (
     <div className="space-y-7 max-w-[1600px] mx-auto">
+      {dialog}
       {/* Back and quick navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Link
           href="/surgical-cases"
-          className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] hover:text-[#e8e3da] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-ink transition-colors"
         >
           <RxChevronRight className="rotate-180 h-3.5 w-3.5" /> Back to Case List
         </Link>
@@ -151,7 +155,7 @@ export default function CaseDetailPage() {
           <ButtonLink href="/planning" variant="secondary" size="sm" className="rounded-xl">
             <RxClipboard className="mr-1.5 h-3.5 w-3.5" /> Open Planning
           </ButtonLink>
-          <ButtonLink href={`/operating-room/${surgicalCase.id}`} variant="primary" size="sm" className="rounded-xl font-bold">
+          <ButtonLink href={`/operating-room/${surgicalCase.id}`} variant="primary" size="sm" className="rounded-xl font-semibold">
             <RxDesktop className="mr-1.5 h-3.5 w-3.5" /> Live Console
           </ButtonLink>
           <ButtonLink href={`/documentation/${surgicalCase.id}`} variant="secondary" size="sm" className="rounded-xl">
@@ -161,30 +165,30 @@ export default function CaseDetailPage() {
       </div>
 
       {/* Case Overview Header - Ninix Editorial */}
-      <div className="rounded-2xl bg-[#18191d] border border-[#28292e] border-l-4 border-l-[#006670] p-6 lg:p-7 shadow-xl">
+      <div className="rounded-xl bg-surface border border-line p-6 lg:p-7">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-xs font-bold text-[#0059bb] bg-[#0059bb]/10 border border-[#0059bb]/30 px-3 py-1 rounded-full">
+              <span className="font-mono text-xs font-semibold text-accent bg-accent/10 border border-accent/30 px-3 py-1 rounded-full">
                 {surgicalCase.id}
               </span>
-              <h1 className="text-3xl lg:text-4xl font-newsreader italic text-[#e8e3da] font-normal tracking-tight">{surgicalCase.procedure}</h1>
+              <h1 className="text-3xl lg:text-4xl font-display text-ink font-semibold tracking-tight">{surgicalCase.procedure}</h1>
               <CaseStatusBadge status={surgicalCase.status} />
               <Badge variant="neutral">{surgicalCase.orRoom}</Badge>
             </div>
-            <p className="mt-2 text-xs text-[#8e8a83] font-sans">
+            <p className="mt-2 text-xs text-ink-2 font-sans">
               Scheduled {formatDate(surgicalCase.scheduledAt)} at {formatTime(surgicalCase.scheduledAt)} · Est. {surgicalCase.estimatedDurationMinutes} mins · {surgicalCase.anesthesiaType}
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             {surgicalCase.status === "scheduled" && (
-              <Button variant="primary" size="md" onClick={handleStartSession} className="rounded-xl font-bold shadow-md shadow-[#0059bb]/20">
+              <Button variant="primary" size="md" onClick={handleStartSession} className="rounded-xl font-semibold">
                 <RxPlay className="mr-1.5 h-4 w-4" /> Start Theatre Session
               </Button>
             )}
             {surgicalCase.status === "in_progress" && (
-              <ButtonLink href={`/operating-room/${surgicalCase.id}`} variant="primary" size="md" className="rounded-xl font-bold shadow-md shadow-[#0059bb]/20">
+              <ButtonLink href={`/operating-room/${surgicalCase.id}`} variant="primary" size="md" className="rounded-xl font-semibold">
                 <RxDesktop className="mr-1.5 h-4 w-4" /> Live Theatre Console
               </ButtonLink>
             )}
@@ -194,27 +198,27 @@ export default function CaseDetailPage() {
 
       {/* Patient banner */}
       {patient && (
-        <div className="rounded-2xl bg-[#18191d] p-5 border border-[#28292e] flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="rounded-xl bg-surface p-5 border border-line flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-4">
             <Avatar name={patient.name} size="md" />
             <div>
-              <Link href={`/patients/${patient.id}`} className="font-semibold text-sm text-[#e8e3da] hover:text-[#0059bb] transition-colors font-sans">
+              <Link href={`/patients/${patient.id}`} className="font-semibold text-sm text-ink hover:text-accent transition-colors font-sans">
                 {patient.name}
               </Link>
-              <p className="font-mono text-[10px] text-[#8e8a83] mt-0.5">
-                ID: {patient.id} · {ageFromDob(patient.dob)} yrs · {patient.gender} · Blood Group: <strong className="text-[#e8e3da]">{patient.bloodGroup}</strong>
+              <p className="font-mono text-[11px] text-ink-2 mt-0.5">
+                ID: {patient.id} · {ageFromDob(patient.dob)} yrs · {patient.gender} · Blood Group: <strong className="text-ink">{patient.bloodGroup}</strong>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
             {patient.allergies.length > 0 ? (
-              <div className="flex items-center gap-1.5 rounded-full bg-[#f26a4b]/15 border border-[#f26a4b]/30 px-3 py-1 text-[#f26a4b] font-mono text-[10px] font-bold uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 rounded-full bg-critical/15 border border-critical/30 px-3 py-1 text-critical text-xs font-medium  ">
                 <RxExclamationTriangle className="size-3.5" />
                 <span>Allergies: {patient.allergies.map((a) => a.allergen).join(", ")}</span>
               </div>
             ) : (
-              <span className="text-[#10b981] font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5">
+              <span className="text-ok text-xs font-medium flex items-center gap-1.5">
                 <RxCheck /> No known allergies
               </span>
             )}
@@ -226,14 +230,14 @@ export default function CaseDetailPage() {
       )}
 
       {/* Main Grid: Checklist & Plan vs Events & Docs */}
-      <div className="grid gap-7 xl:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-7 xl:grid-cols-[1.5fr_1fr]">
         <div className="space-y-6">
           {/* WHO Pre-operative Checklist */}
-          <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+          <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da]">WHO Surgical Safety Checklist</h3>
-                <p className="text-xs text-[#8e8a83] mt-0.5 font-sans">Sign-in verification: {completedChecks} of {surgicalCase.checklist.length} items checked ({checklistPercent}%).</p>
+                <h3 className="font-display text-xl text-ink">WHO Surgical Safety Checklist</h3>
+                <p className="text-xs text-ink-2 mt-0.5 font-sans">Sign-in verification: {completedChecks} of {surgicalCase.checklist.length} items checked ({checklistPercent}%).</p>
               </div>
               {missingRequired > 0 ? (
                 <Badge variant="warning" dot>
@@ -248,24 +252,24 @@ export default function CaseDetailPage() {
 
             <Progress value={checklistPercent} className="h-2" tone={checklistPercent === 100 ? "teal" : "warning"} />
 
-            <div className="divide-y divide-[#28292e]">
+            <div className="divide-y divide-line">
               {surgicalCase.checklist.map((item) => (
                 <label
                   key={item.id}
-                  className="flex cursor-pointer items-start gap-3 py-3.5 transition-colors hover:bg-[#202127] rounded-xl px-2"
+                  className="flex cursor-pointer items-start gap-3 py-3.5 transition-colors hover:bg-elevated rounded-xl px-2"
                 >
                   <input
                     type="checkbox"
                     checked={item.completed}
                     onChange={() => toggleChecklistItem(surgicalCase.id, item.id)}
-                    className="mt-0.5 h-4 w-4 rounded-md border-[#28292e] bg-[#141519] accent-[#0059bb]"
+                    className="mt-0.5 h-4 w-4 rounded-md border-line bg-inset accent-accent"
                   />
                   <div className="min-w-0 flex-1">
-                    <span className={`text-xs ${item.completed ? "line-through text-[#65625c] font-normal" : "text-[#e8e3da] font-medium font-sans"}`}>
+                    <span className={`text-xs ${item.completed ? "line-through text-ink-3 font-normal" : "text-ink font-medium font-sans"}`}>
                       {item.label}
                     </span>
                     {item.required && !item.completed && (
-                      <span className="ml-2 font-mono text-[9px] font-bold uppercase tracking-wider text-[#f59e0b]">
+                      <span className="ml-2 text-xs font-medium text-warn">
                         Required for induction
                       </span>
                     )}
@@ -276,9 +280,9 @@ export default function CaseDetailPage() {
           </div>
 
           {/* Surgical Plan */}
-          <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da] mb-1">Surgical Plan & Resources</h3>
-            <p className="text-xs text-[#8e8a83] mb-4 font-sans">Standard instrumentation, prosthetics, and perioperative drugs.</p>
+          <div className="rounded-xl bg-surface p-6 border border-line">
+            <h3 className="font-display text-xl text-ink mb-1">Surgical Plan & Resources</h3>
+            <p className="text-xs text-ink-2 mb-4 font-sans">Standard instrumentation, prosthetics, and perioperative drugs.</p>
 
             <Tabs defaultValue="equipment">
               <TabsList>
@@ -291,9 +295,9 @@ export default function CaseDetailPage() {
               <TabsContent value="equipment" className="pt-4">
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   {surgicalCase.plannedInstruments.map((inst, i) => (
-                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-[#141519] border border-[#28292e]">
-                      <RxScissors className="text-[#0059bb] h-4 w-4" />
-                      <span className="text-[#e8e3da] font-sans truncate">{inst}</span>
+                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-inset border border-line">
+                      <RxScissors className="text-accent h-4 w-4" />
+                      <span className="text-ink font-sans truncate">{inst}</span>
                     </div>
                   ))}
                 </div>
@@ -302,9 +306,9 @@ export default function CaseDetailPage() {
               <TabsContent value="medicines" className="pt-4">
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   {surgicalCase.plannedMedicines.map((med, i) => (
-                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-[#141519] border border-[#28292e]">
-                      <RxDotFilled className="text-[#f59e0b] h-4 w-4" />
-                      <span className="text-[#e8e3da] font-sans truncate">{med}</span>
+                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-inset border border-line">
+                      <RxDotFilled className="text-warn h-4 w-4" />
+                      <span className="text-ink font-sans truncate">{med}</span>
                     </div>
                   ))}
                 </div>
@@ -313,13 +317,13 @@ export default function CaseDetailPage() {
               <TabsContent value="implants" className="pt-4">
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   {surgicalCase.plannedImplants.map((imp, i) => (
-                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-[#141519] border border-[#28292e]">
-                      <RxArchive className="text-[#10b981] h-4 w-4" />
-                      <span className="text-[#e8e3da] font-sans truncate">{imp}</span>
+                    <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-inset border border-line">
+                      <RxArchive className="text-ok h-4 w-4" />
+                      <span className="text-ink font-sans truncate">{imp}</span>
                     </div>
                   ))}
                   {surgicalCase.plannedImplants.length === 0 && (
-                    <p className="col-span-2 text-[#8e8a83] py-4 text-center text-xs font-sans">No permanent implants planned for this procedure.</p>
+                    <p className="col-span-2 text-ink-2 py-4 text-center text-xs font-sans">No permanent implants planned for this procedure.</p>
                   )}
                 </div>
               </TabsContent>
@@ -327,12 +331,12 @@ export default function CaseDetailPage() {
               <TabsContent value="team" className="pt-4">
                 <div className="space-y-2">
                   {surgicalCase.team.map((m) => (
-                    <div key={m.id} className="flex items-center justify-between p-3.5 rounded-xl bg-[#141519] border border-[#28292e] text-xs">
+                    <div key={m.id} className="flex items-center justify-between p-3.5 rounded-xl bg-inset border border-line text-xs">
                       <div className="flex items-center gap-3">
                         <Avatar name={m.name} size="sm" />
-                        <span className="font-semibold text-[#e8e3da] font-sans">{m.name}</span>
+                        <span className="font-semibold text-ink font-sans">{m.name}</span>
                       </div>
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#006670]">{m.role}</span>
+                      <span className=" text-xs font-medium text-accent">{m.role}</span>
                     </div>
                   ))}
                 </div>
@@ -344,11 +348,11 @@ export default function CaseDetailPage() {
         {/* Sidebar Column: Events & Documentation */}
         <div className="space-y-6">
           {/* Documentation Status */}
-          <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+          <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da]">Operative Note Status</h3>
-                <p className="text-xs text-[#8e8a83] font-sans">Drafting and clinician sign-off progress</p>
+                <h3 className="font-display text-xl text-ink">Operative Note Status</h3>
+                <p className="text-xs text-ink-2 font-sans">Drafting and clinician sign-off progress</p>
               </div>
               {note ? <DocStatusBadge status={note.status} /> : <Badge variant="neutral">Not Started</Badge>}
             </div>
@@ -356,16 +360,16 @@ export default function CaseDetailPage() {
             {note ? (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <div className="flex justify-between font-mono text-[10px] text-[#8e8a83]">
+                  <div className="flex justify-between font-mono text-[11px] text-ink-2">
                     <span>SECTIONS COMPLETED</span>
-                    <span className="tabular-nums text-[#e8e3da] font-bold">{noteComplete}%</span>
+                    <span className="tabular-nums text-ink font-semibold">{noteComplete}%</span>
                   </div>
                   <Progress value={noteComplete} className="h-2" />
                 </div>
-                <p className="text-[11px] text-[#8e8a83] font-sans">
-                  Author: <strong className="text-[#e8e3da]">{note.author}</strong> · Last edited {formatDateTime(note.updatedAt)}
+                <p className="text-[11px] text-ink-2 font-sans">
+                  Author: <strong className="text-ink">{note.author}</strong> · Last edited {formatDateTime(note.updatedAt)}
                 </p>
-                <ButtonLink href={`/documentation/${surgicalCase.id}`} variant="primary" size="md" className="w-full rounded-xl font-bold">
+                <ButtonLink href={`/documentation/${surgicalCase.id}`} variant="primary" size="md" className="w-full rounded-xl font-semibold">
                   <RxReader className="mr-1.5" /> Open Operative Note Editor
                 </ButtonLink>
               </div>
@@ -384,13 +388,13 @@ export default function CaseDetailPage() {
           </div>
 
           {/* Event History */}
-          <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e]">
+          <div className="rounded-xl bg-surface p-6 border border-line">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da]">Detected Surgical Events</h3>
-                <p className="text-xs text-[#8e8a83] font-sans">{caseEvents.length} events logged by ambient audio & visual sensing</p>
+                <h3 className="font-display text-xl text-ink">Detected Surgical Events</h3>
+                <p className="text-xs text-ink-2 font-sans">{caseEvents.length} events logged by ambient audio & visual sensing</p>
               </div>
-              <Link href="/event-timeline" className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#0059bb] hover:underline">
+              <Link href="/event-timeline" className=" text-xs font-medium text-accent hover:underline">
                 Full audit
               </Link>
             </div>
@@ -399,20 +403,20 @@ export default function CaseDetailPage() {
               {caseEvents.map((evt) => (
                 <div
                   key={evt.id}
-                  className="p-3.5 rounded-xl bg-[#141519] border border-[#28292e] text-xs space-y-1.5"
+                  className="p-3.5 rounded-xl bg-inset border border-line text-xs space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#e8e3da] truncate font-sans">{evt.description}</span>
+                    <span className="font-semibold text-ink truncate font-sans">{evt.description}</span>
                     <EventStatusBadge status={evt.status} />
                   </div>
-                  <div className="flex items-center justify-between font-mono text-[10px] text-[#8e8a83]">
+                  <div className="flex items-center justify-between font-mono text-[11px] text-ink-2">
                     <span>{formatTime(evt.timestamp)}</span>
-                    <span className="text-[#006670] font-bold uppercase">{EVENT_CATEGORY_LABELS[evt.category]}</span>
+                    <span className="text-accent font-semibold">{EVENT_CATEGORY_LABELS[evt.category]}</span>
                   </div>
                 </div>
               ))}
               {caseEvents.length === 0 && (
-                <p className="text-center text-xs text-[#8e8a83] py-8 font-sans">
+                <p className="text-center text-xs text-ink-2 py-8 font-sans">
                   No intraoperative events recorded yet. Start theatre session to stream ambient intelligence.
                 </p>
               )}
@@ -433,7 +437,7 @@ export default function CaseDetailPage() {
             <Button variant="secondary" size="sm" onClick={() => setEditOpen(false)} className="rounded-xl">
               Cancel
             </Button>
-            <Button variant="primary" size="sm" onClick={handleSaveEdit} className="rounded-xl font-bold">
+            <Button variant="primary" size="sm" onClick={handleSaveEdit} className="rounded-xl font-semibold">
               Save Changes
             </Button>
           </div>

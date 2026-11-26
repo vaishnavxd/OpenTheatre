@@ -1,0 +1,427 @@
+[
+ {
+  "utterance": "Giving one gram of vancomycin",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "vancomycin",
+   "dose": 1,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Vancomycin one gram IV is running now",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "vancomycin",
+   "dose": 1,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Tranexamic acid one gram going in",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "tranexamic acid",
+   "dose": 1,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Fentanyl hundred micrograms given",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "fentanyl",
+   "dose": 100,
+   "unit": "mcg"
+  }
+ },
+ {
+  "utterance": "Pushing fifty of fentanyl",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "fentanyl",
+   "dose": 50,
+   "unit": "mcg"
+  }
+ },
+ {
+  "utterance": "Ondansetron four milligrams IV",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "ondansetron",
+   "dose": 4,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Dexamethasone eight milligrams given",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "dexamethasone",
+   "dose": 8,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Paracetamol one gram IV started",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "paracetamol",
+   "dose": 1,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Giving two grams of cefazolin",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "cefazolin",
+   "dose": 2,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Propofol one fifty milligrams",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "propofol",
+   "dose": 150,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Bupivacaine fifteen milligrams intrathecal",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "bupivacaine",
+   "dose": 15,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Morphine five milligrams IV",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "morphine",
+   "dose": 5,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Ketorolac thirty milligrams IV",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "ketorolac",
+   "dose": 30,
+   "unit": "mg"
+  }
+ },
+ {
+  "utterance": "Second dose of TXA, one gram",
+  "expect": {
+   "kind": "event",
+   "category": "medication",
+   "drug": "tranexamic acid",
+   "dose": 1,
+   "unit": "g"
+  }
+ },
+ {
+  "utterance": "Tourniquet on",
+  "expect": {
+   "kind": "event",
+   "category": "device",
+   "timer": {
+    "kind": "tourniquet",
+    "action": "start"
+   }
+  }
+ },
+ {
+  "utterance": "Tourniquet inflated to two fifty",
+  "expect": {
+   "kind": "event",
+   "category": "device",
+   "timer": {
+    "kind": "tourniquet",
+    "action": "start"
+   }
+  }
+ },
+ {
+  "utterance": "Tourniquet off",
+  "expect": {
+   "kind": "event",
+   "category": "device",
+   "timer": {
+    "kind": "tourniquet",
+    "action": "stop"
+   }
+  }
+ },
+ {
+  "utterance": "Releasing the tourniquet now",
+  "expect": {
+   "kind": "event",
+   "category": "device",
+   "timer": {
+    "kind": "tourniquet",
+    "action": "stop"
+   }
+  }
+ },
+ {
+  "utterance": "Patient is asleep, induction done",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Anaesthesia"
+  }
+ },
+ {
+  "utterance": "Knife to skin",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Incision",
+   "timer": {
+    "kind": "incision",
+    "action": "start"
+   }
+  }
+ },
+ {
+  "utterance": "Starting the incision now",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Incision"
+  }
+ },
+ {
+  "utterance": "Time out complete",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Time out"
+  }
+ },
+ {
+  "utterance": "Distal femoral cut done",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Bone cuts"
+  }
+ },
+ {
+  "utterance": "Trialing now",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Trial and sizing"
+  }
+ },
+ {
+  "utterance": "Cementing the components",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Cementing and implants"
+  }
+ },
+ {
+  "utterance": "Starting closure",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Closure and counts"
+  }
+ },
+ {
+  "utterance": "Counts are correct, ten swabs ten needles",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Closure and counts"
+  }
+ },
+ {
+  "utterance": "Skin is closed",
+  "expect": {
+   "kind": "event",
+   "category": "milestone",
+   "step": "Closure and counts"
+  }
+ },
+ {
+  "utterance": "Opening the size five femoral component",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "femoral",
+   "size": "5"
+  }
+ },
+ {
+  "utterance": "Tibial tray size five please",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "tibial",
+   "size": "5"
+  }
+ },
+ {
+  "utterance": "Ten mil poly insert",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "insert",
+   "size": "10 mm"
+  }
+ },
+ {
+  "utterance": "Femoral size six opened",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "femoral",
+   "size": "6"
+  }
+ },
+ {
+  "utterance": "Cemented tibial component is in",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "tibial"
+  }
+ },
+ {
+  "utterance": "Lot two two nine one B on the femur",
+  "expect": {
+   "kind": "event",
+   "category": "implant",
+   "component": "femoral"
+  }
+ },
+ {
+  "utterance": "Can I have the oscillating saw",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_request"
+  }
+ },
+ {
+  "utterance": "Pass me the femoral cutting guide",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_request"
+  }
+ },
+ {
+  "utterance": "Saw is back on the tray",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_usage"
+  }
+ },
+ {
+  "utterance": "Suction please",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_request"
+  }
+ },
+ {
+  "utterance": "Diathermy up to thirty",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_usage"
+  }
+ },
+ {
+  "utterance": "Need the tibial cutting guide",
+  "expect": {
+   "kind": "event",
+   "category": "instrument_request"
+  }
+ },
+ {
+  "utterance": "We're not resurfacing the patella",
+  "expect": {
+   "kind": "event",
+   "category": "deviation"
+  }
+ },
+ {
+  "utterance": "Bleeding from the geniculate, need bipolar",
+  "expect": {
+   "kind": "event",
+   "category": "unexpected"
+  }
+ },
+ {
+  "utterance": "BP dropped to eighty systolic",
+  "expect": {
+   "kind": "event",
+   "category": "unexpected"
+  }
+ },
+ {
+  "utterance": "Nice weather today",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "Did you watch the match last night",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "Can someone turn the music down",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "Okay",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "I'll grab a coffee after this case",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "The traffic was terrible this morning",
+  "expect": {
+   "kind": "ignore"
+  }
+ },
+ {
+  "utterance": "Tara, how long has the tourniquet been on",
+  "expect": {
+   "action": "question"
+  }
+ }
+]

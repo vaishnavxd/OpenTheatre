@@ -16,13 +16,13 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-2xl bg-[#18191d] border border-[#28292e] px-8 py-14 text-center",
+        "flex flex-col items-center justify-center gap-2 rounded-xl bg-surface border border-line px-8 py-14 text-center",
         className,
       )}
     >
-      {icon && <div className="mb-2 text-[#8e8a83]">{icon}</div>}
-      <p className="font-newsreader italic text-xl text-[#e8e3da] font-normal">{title}</p>
-      {description && <p className="max-w-sm text-xs text-[#8e8a83] leading-relaxed font-sans">{description}</p>}
+      {icon && <div className="mb-2 text-ink-2">{icon}</div>}
+      <p className="font-display text-xl text-ink font-semibold">{title}</p>
+      {description && <p className="max-w-sm text-xs text-ink-2 leading-relaxed font-sans">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -38,7 +38,7 @@ export function Avatar({
   className?: string;
 }) {
   const sizes = {
-    sm: "h-7 w-7 text-[10px]",
+    sm: "h-7 w-7 text-[11px]",
     md: "h-9 w-9 text-xs",
     lg: "h-11 w-11 text-sm",
   };
@@ -46,7 +46,7 @@ export function Avatar({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-xl bg-[#1f2026] border border-[#28292e] font-mono font-bold text-[#0059bb]",
+        "inline-flex shrink-0 items-center justify-center rounded-xl bg-elevated border border-line font-mono font-semibold text-accent",
         sizes[size],
         className,
       )}
@@ -57,7 +57,7 @@ export function Avatar({
 }
 
 export function Separator({ className }: { className?: string }) {
-  return <div role="separator" className={cn("h-px w-full bg-[#28292e]", className)} />;
+  return <div role="separator" className={cn("h-px w-full bg-line", className)} />;
 }
 
 export function SectionTitle({
@@ -74,8 +74,8 @@ export function SectionTitle({
   return (
     <div className={cn("mb-4 flex items-center justify-between gap-4", className)}>
       <div>
-        <h3 className="font-newsreader italic text-xl font-normal text-[#e8e3da]">{title}</h3>
-        {description && <p className="mt-0.5 text-xs text-[#8e8a83] font-sans">{description}</p>}
+        <h3 className="font-display text-xl font-semibold text-ink">{title}</h3>
+        {description && <p className="mt-0.5 text-xs text-ink-2 font-sans">{description}</p>}
       </div>
       {action && <div>{action}</div>}
     </div>

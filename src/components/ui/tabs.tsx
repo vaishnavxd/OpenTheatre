@@ -57,7 +57,7 @@ export function TabsList({
     <div
       role="tablist"
       className={cn(
-        "inline-flex items-center gap-1 rounded-xl bg-[#141519] border border-[#28292e] p-1 text-xs",
+        "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-inset border border-line p-1 text-xs",
         className,
       )}
     >
@@ -90,10 +90,10 @@ export function TabsTrigger({
       tabIndex={active ? 0 : -1}
       onClick={() => setValue(value)}
       className={cn(
-        "inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] transition-all duration-150 ease-out focus-visible:outline-none",
+        "inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all duration-150 ease-out focus-visible:outline-none",
         active
-          ? "bg-[#0059bb] text-white shadow-md shadow-[#0059bb]/20 font-bold"
-          : "text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#18191d]",
+          ? "bg-accent text-white font-semibold"
+          : "text-ink-2 hover:text-ink hover:bg-surface",
         className,
       )}
     >

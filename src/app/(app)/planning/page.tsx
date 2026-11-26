@@ -1,5 +1,6 @@
 "use client";
 
+import { useOverride } from "@/components/shared/use-override";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +21,6 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { Stat } from "@/components/shared/stat";
 import { useAppData } from "@/lib/store";
-import { DEMO_NOW } from "@/lib/mock-data";
 import { ageFromDob, cn, formatDate, formatTime, isSameDay } from "@/lib/utils";
 import {
   Avatar,
@@ -57,6 +57,7 @@ export default function PlanningPage() {
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 
   const [selectedId, setSelectedId] = useState(openCases[0]?.id ?? "");
+  const { guard, dialog } = useOverride();
   const selected = cases.find((item) => item.id === selectedId) ?? openCases[0];
   const patient = selected ? patientById(selected.patientId) : undefined;
 
@@ -80,13 +81,13 @@ export default function PlanningPage() {
   if (!selected) {
     return (
       <div className="space-y-6 max-w-[1600px] mx-auto">
-        <PageHeader title="Surgical Planning" description="Pre-operative readiness across theatre list." />
-        <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-8 text-center">
+        <PageHeader title="Surgical planning" description="Checklist status for each case on the list." />
+        <div className="rounded-xl bg-surface border border-line p-8 text-center">
           <EmptyState
             icon={<RxCalendar className="h-6 w-6" />}
             title="No cases to plan"
             description="Book a surgical procedure to commence pre-operative planning."
-            action={<ButtonLink href="/surgical-cases/new" size="md" className="rounded-xl font-bold">Schedule Case</ButtonLink>}
+            action={<ButtonLink href="/surgical-cases/new" size="md" className="rounded-xl font-semibold">Schedule Case</ButtonLink>}
           />
         </div>
       </div>
@@ -105,8 +106,9 @@ export default function PlanningPage() {
     });
   };
 
-  const handleStartSession = () => {
-    startSession(selected.id);
+  const handleStartSession = async () => {
+    const ok = await guard((reason) => startSession(selected.id, reason ? { reason } : undefined), "This case is blocked", "Start anyway");
+    if (!ok) return;
     toast({
       title: "Operating Session Initiated",
       description: `${selected.procedure} live in ${selected.orRoom}.`,
@@ -117,16 +119,17 @@ export default function PlanningPage() {
 
   return (
     <div className="space-y-8 max-w-[1600px] mx-auto">
+      {dialog}
       <PageHeader
-        eyebrow="Clinical Planning Suite"
-        title="Surgical Planning"
-        description="Pre-operative checklist clearance, team resource allocation, and surgical plan approval."
+        eyebrow="Pre-operative"
+        title="Surgical planning"
+        description="Checklist status, team and equipment for each case on the list. A case is ready when every item is cleared."
         actions={
           <div className="flex items-center gap-3">
             <ButtonLink href="/surgical-cases" variant="secondary" size="md" className="rounded-xl">
               All Cases
             </ButtonLink>
-            <ButtonLink href="/surgical-cases/new" size="md" variant="primary" className="rounded-xl font-bold shadow-md shadow-[#0059bb]/20">
+            <ButtonLink href="/surgical-cases/new" size="md" variant="primary" className="rounded-xl font-semibold">
               <RxCalendar className="mr-1.5 h-4 w-4" /> Book Case
             </ButtonLink>
           </div>
@@ -167,7 +170,7 @@ export default function PlanningPage() {
 
       {/* Case Selector Carousel */}
       <div>
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83] mb-3">Select Active Case</p>
+        <p className="text-xs font-medium text-ink-2 mb-3">Select Active Case</p>
         <div className="flex gap-3 overflow-x-auto pb-1">
           {openCases.map((item) => {
             const isSelected = selected.id === item.id;
@@ -178,18 +181,18 @@ export default function PlanningPage() {
                 type="button"
                 onClick={() => setSelectedId(item.id)}
                 className={cn(
-                  "min-w-64 shrink-0 rounded-2xl p-5 text-left transition-all active:scale-[0.98]",
+                  "min-w-64 shrink-0 rounded-xl p-5 text-left transition-all active:scale-[0.98]",
                   isSelected
-                    ? "bg-[#18191d] border-2 border-[#0059bb] shadow-xl text-[#e8e3da]"
-                    : "bg-[#18191d] border border-[#28292e] hover:border-[#383a42] text-[#8e8a83]",
+                    ? "bg-surface border-2 border-accent shadow-xl text-ink"
+                    : "bg-surface border border-line hover:border-line-strong text-ink-2",
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-[#0059bb]">{item.id}</span>
+                  <span className="font-mono text-xs font-semibold text-accent">{item.id}</span>
                   <Badge variant={PLAN_STATUS_CONFIG[status]?.badge ?? "neutral"}>{status}</Badge>
                 </div>
-                <p className="mt-2.5 truncate text-sm font-semibold text-[#e8e3da] font-sans">{item.procedure}</p>
-                <p className="mt-1 font-mono text-[10px] text-[#65625c] tabular-nums">
+                <p className="mt-2.5 truncate text-sm font-semibold text-ink font-sans">{item.procedure}</p>
+                <p className="mt-1 font-mono text-[11px] text-ink-3 tabular-nums">
                   {item.orRoom} · {formatTime(item.scheduledAt)}
                 </p>
               </button>
@@ -199,16 +202,16 @@ export default function PlanningPage() {
       </div>
 
       {/* Main Planning Split Layout */}
-      <div className="grid gap-7 xl:grid-cols-[1.6fr_1fr] items-start">
+      <div className="grid grid-cols-1 gap-7 xl:grid-cols-[1.6fr_1fr] items-start">
         <div className="space-y-6">
           {/* Patient Context Panel */}
           {patient && (
-            <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-[#28292e]">
+            <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div>
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Patient Context</p>
-                  <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">{patient.name}</h3>
-                  <p className="font-mono text-[10px] text-[#8e8a83] tabular-nums mt-0.5">
+                  <p className="text-xs font-medium text-ink-2">Patient Context</p>
+                  <h3 className="font-display text-xl text-ink mt-0.5">{patient.name}</h3>
+                  <p className="font-mono text-[11px] text-ink-2 tabular-nums mt-0.5">
                     {patient.id} · {ageFromDob(patient.dob)}y {patient.gender[0]} · Blood {patient.bloodGroup}
                   </p>
                 </div>
@@ -218,74 +221,74 @@ export default function PlanningPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-1">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] block">Medical History</span>
-                  <p className="text-[#e8e3da] leading-relaxed font-sans">{patient.medicalHistory}</p>
+                <div className="rounded-xl bg-inset border border-line p-4 space-y-1">
+                  <span className="text-xs font-medium text-ink-2 block">Medical History</span>
+                  <p className="text-ink leading-relaxed font-sans">{patient.medicalHistory}</p>
                 </div>
-                <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-1">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] block">Allergies</span>
+                <div className="rounded-xl bg-inset border border-line p-4 space-y-1">
+                  <span className="text-xs font-medium text-ink-2 block">Allergies</span>
                   {patient.allergies.length > 0 ? (
                     <ul className="space-y-1">
                       {patient.allergies.map((a) => (
-                        <li key={a.id} className="text-[#f26a4b] font-medium flex items-center gap-1.5 font-sans">
+                        <li key={a.id} className="text-critical font-medium flex items-center gap-1.5 font-sans">
                           <span>⚠ {a.allergen}</span>
-                          <span className="font-mono text-[10px] text-[#8e8a83]">({a.severity} — {a.reaction})</span>
+                          <span className="font-mono text-[11px] text-ink-2">({a.severity} — {a.reaction})</span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-[#10b981] font-mono text-[10px] font-bold uppercase tracking-wider">No drug allergies recorded.</p>
+                    <p className="text-ok text-xs font-medium  ">No drug allergies recorded.</p>
                   )}
                 </div>
               </div>
 
               {selected.notes && (
-                <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 text-xs">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] block">Pre-Operative Surgeon Notes</span>
-                  <p className="text-[#e8e3da] mt-1 font-sans">{selected.notes}</p>
+                <div className="rounded-xl bg-inset border border-line p-4 text-xs">
+                  <span className="text-xs font-medium text-ink-2 block">Pre-Operative Surgeon Notes</span>
+                  <p className="text-ink mt-1 font-sans">{selected.notes}</p>
                 </div>
               )}
             </div>
           )}
 
           {/* Procedure Plan & Resource Specifications */}
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Specifications</p>
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Procedure & Resource Allocation</h3>
+              <p className="text-xs font-medium text-ink-2">Specifications</p>
+              <h3 className="font-display text-xl text-ink mt-0.5">Procedure & Resource Allocation</h3>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                <span className="font-mono text-[10px] uppercase text-[#65625c] block">Surgical Approach</span>
-                <span className="font-semibold text-[#e8e3da] mt-0.5 block truncate font-sans">Standard Open / Fluoro</span>
+              <div className="p-4 rounded-xl bg-inset border border-line">
+                <span className="font-mono text-[11px] text-ink-3 block">Surgical Approach</span>
+                <span className="font-semibold text-ink mt-0.5 block truncate font-sans">Standard Open / Fluoro</span>
               </div>
-              <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                <span className="font-mono text-[10px] uppercase text-[#65625c] block">Expected Duration</span>
-                <span className="font-mono font-bold text-[#e8e3da] mt-0.5 block tabular-nums">{selected.estimatedDurationMinutes} Minutes</span>
+              <div className="p-4 rounded-xl bg-inset border border-line">
+                <span className="font-mono text-[11px] text-ink-3 block">Expected Duration</span>
+                <span className="font-mono font-semibold text-ink mt-0.5 block tabular-nums">{selected.estimatedDurationMinutes} Minutes</span>
               </div>
-              <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                <span className="font-mono text-[10px] uppercase text-[#65625c] block">Anesthesia Protocol</span>
-                <span className="font-semibold text-[#e8e3da] mt-0.5 block truncate font-sans">{selected.anesthesiaType}</span>
+              <div className="p-4 rounded-xl bg-inset border border-line">
+                <span className="font-mono text-[11px] text-ink-3 block">Anesthesia Protocol</span>
+                <span className="font-semibold text-ink mt-0.5 block truncate font-sans">{selected.anesthesiaType}</span>
               </div>
-              <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e]">
-                <span className="font-mono text-[10px] uppercase text-[#65625c] block">Operating Room</span>
-                <span className="font-mono font-bold text-[#006670] mt-0.5 block">{selected.orRoom}</span>
+              <div className="p-4 rounded-xl bg-inset border border-line">
+                <span className="font-mono text-[11px] text-ink-3 block">Operating Room</span>
+                <span className="font-mono font-semibold text-accent mt-0.5 block">{selected.orRoom}</span>
               </div>
             </div>
 
             <div className="pt-2">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8e8a83] mb-3 block">
+              <span className="text-xs font-medium text-ink-2 mb-3 block">
                 Required Equipment & Implants
               </span>
               <div className="flex flex-wrap gap-2">
                 {selected.plannedInstruments.map((item, idx) => (
-                  <span key={idx} className="rounded-full bg-[#141519] border border-[#28292e] px-4 py-1 text-xs text-[#e8e3da] font-sans">
+                  <span key={idx} className="rounded-full bg-inset border border-line px-4 py-1 text-xs text-ink font-sans">
                     {item}
                   </span>
                 ))}
                 {selected.plannedImplants.map((item, idx) => (
-                  <span key={`imp-${idx}`} className="rounded-full bg-[#006670]/15 border border-[#006670]/30 px-4 py-1 text-xs text-[#2dd4bf] font-medium font-sans">
+                  <span key={`imp-${idx}`} className="rounded-full bg-accent/15 border border-accent/30 px-4 py-1 text-xs text-accent-ink font-medium font-sans">
                     Prosthetic: {item}
                   </span>
                 ))}
@@ -294,11 +297,11 @@ export default function PlanningPage() {
           </div>
 
           {/* Pre-Operative WHO Checklist */}
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">WHO Safety Gate</p>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">
+                <p className="text-xs font-medium text-ink-2">WHO Safety Gate</p>
+                <h3 className="font-display text-xl text-ink mt-0.5">
                   Pre-Operative Checklist ({completed} of {selected.checklist.length})
                 </h3>
               </div>
@@ -309,24 +312,24 @@ export default function PlanningPage() {
 
             <Progress value={percent} tone={percent === 100 ? "teal" : "warning"} className="h-2" />
 
-            <div className="divide-y divide-[#28292e]">
+            <div className="divide-y divide-line">
               {selected.checklist.map((item) => (
                 <label
                   key={item.id}
-                  className="flex cursor-pointer items-start gap-3.5 py-3.5 transition-colors hover:bg-[#202127] rounded-xl px-2"
+                  className="flex cursor-pointer items-start gap-3.5 py-3.5 transition-colors hover:bg-elevated rounded-xl px-2"
                 >
                   <input
                     type="checkbox"
                     checked={item.completed}
                     onChange={() => toggleChecklistItem(selected.id, item.id)}
-                    className="mt-0.5 h-4 w-4 rounded-md border-[#28292e] bg-[#141519] accent-[#0059bb]"
+                    className="mt-0.5 h-4 w-4 rounded-md border-line bg-inset accent-accent"
                   />
                   <div className="min-w-0 flex-1">
-                    <span className={`text-xs ${item.completed ? "line-through text-[#65625c] font-normal" : "text-[#e8e3da] font-medium font-sans"}`}>
+                    <span className={`text-xs ${item.completed ? "line-through text-ink-3 font-normal" : "text-ink font-medium font-sans"}`}>
                       {item.label}
                     </span>
                     {item.required && !item.completed && (
-                      <span className="ml-2 font-mono text-[9px] font-bold uppercase tracking-wider text-[#f59e0b]">
+                      <span className="ml-2 text-xs font-medium text-warn">
                         Mandatory
                       </span>
                     )}
@@ -340,20 +343,20 @@ export default function PlanningPage() {
         {/* Sidebar Column: Approval & Staff */}
         <div className="space-y-6">
           {/* Plan Status Card */}
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Approval Gate</p>
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Workflow Clearance</h3>
+              <p className="text-xs font-medium text-ink-2">Approval Gate</p>
+              <h3 className="font-display text-xl text-ink mt-0.5">Workflow Clearance</h3>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-1">
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] text-[#8e8a83] uppercase tracking-wider">Current Status:</span>
+                <span className="text-xs text-ink-2  ">Current Status:</span>
                 <Badge variant={PLAN_STATUS_CONFIG[currentPlanStatus]?.badge ?? "neutral"} dot>
                   {currentPlanStatus}
                 </Badge>
               </div>
-              <p className="text-xs text-[#65625c] mt-1 font-sans">
+              <p className="text-xs text-ink-3 mt-1 font-sans">
                 {PLAN_STATUS_CONFIG[currentPlanStatus]?.desc}
               </p>
             </div>
@@ -364,7 +367,7 @@ export default function PlanningPage() {
                   key={st}
                   variant={currentPlanStatus === st ? "primary" : "secondary"}
                   size="sm"
-                  className="rounded-xl text-xs font-mono font-bold"
+                  className="rounded-xl text-xs font-mono font-semibold"
                   onClick={() => handleSetPlanStatus(st)}
                 >
                   {st}
@@ -373,11 +376,11 @@ export default function PlanningPage() {
             </div>
 
             {currentPlanStatus === "Ready" && (
-              <div className="pt-2 border-t border-[#28292e]">
+              <div className="pt-2 border-t border-line">
                 <Button
                   variant="primary"
                   size="md"
-                  className="w-full justify-center rounded-xl font-bold shadow-md shadow-[#0059bb]/20"
+                  className="w-full justify-center rounded-xl font-semibold"
                   onClick={handleStartSession}
                 >
                   <RxPlay className="mr-1.5" /> Start Theatre Session
@@ -387,23 +390,23 @@ export default function PlanningPage() {
           </div>
 
           {/* Assigned Medical Team */}
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#8e8a83]">Team</p>
-              <h3 className="font-newsreader italic text-xl text-[#e8e3da] mt-0.5">Assigned Surgical Staff</h3>
+              <p className="text-xs font-medium text-ink-2">Team</p>
+              <h3 className="font-display text-xl text-ink mt-0.5">Assigned Surgical Staff</h3>
             </div>
 
-            <div className="divide-y divide-[#28292e]">
+            <div className="divide-y divide-line">
               {selected.team.map((m) => (
                 <div key={m.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0 text-xs">
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={m.name} size="sm" />
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#e8e3da] truncate font-sans">{m.name}</p>
-                      <p className="font-mono text-[10px] text-[#8e8a83] uppercase tracking-wider">{m.role}</p>
+                      <p className="font-semibold text-ink truncate font-sans">{m.name}</p>
+                      <p className="text-xs text-ink-2  ">{m.role}</p>
                     </div>
                   </div>
-                  <span className="font-mono text-[10px] font-bold text-[#10b981] uppercase tracking-wider shrink-0">Confirmed</span>
+                  <span className="text-xs font-medium text-ok shrink-0">Confirmed</span>
                 </div>
               ))}
             </div>

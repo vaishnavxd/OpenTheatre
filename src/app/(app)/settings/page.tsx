@@ -1,5 +1,6 @@
 "use client";
 
+import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 import {
   RxActivityLog,
@@ -68,7 +69,7 @@ const defaultPreferences: SystemPreferences = {
 };
 
 export default function SettingsPage() {
-  const { user, resetDemoData, patients, cases, events, notes, rooms } = useAppData();
+  const { user, resetDemoData, patients, cases, events, notes, rooms, clock, setClock, aiMode, aiError, now } = useAppData();
   const { toast } = useToast();
 
   const [userName, setUserName] = useState(user.name);
@@ -104,12 +105,12 @@ export default function SettingsPage() {
     }
   };
 
-  const handleResetDemoData = () => {
-    resetDemoData();
+  const handleResetDemoData = async () => {
+    await resetDemoData();
     setResetDialogOpen(false);
     toast({
       title: "Demo Records Reset",
-      description: "Local storage restored to factory initial synthetic state.",
+      description: "The database was restored to the starting demo data.",
       tone: "info",
     });
   };
@@ -118,9 +119,9 @@ export default function SettingsPage() {
     <div className="space-y-8 max-w-5xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <PageHeader
-          eyebrow="System Configuration"
+          eyebrow="Workspace"
           title="Settings"
-          description="Manage practitioner credentials, hospital suite parameters, ambient sensing, and audit security."
+          description="Your profile, theatre configuration, capture settings and audit options."
           className="mb-0"
         />
         <Button variant="primary" size="sm" onClick={handleSavePreferences} className="px-5 self-start sm:self-auto">
@@ -140,25 +141,25 @@ export default function SettingsPage() {
 
         {/* TAB 1: PROFILE */}
         <TabsContent value="profile">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-6">
-            <div className="flex items-center gap-4 p-4 rounded-xl bg-[#141519] border border-[#28292e]">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-6">
+            <div className="flex items-center gap-4 p-4 rounded-xl bg-inset border border-line">
               <Avatar name={userName} size="lg" />
               <div>
-                <h3 className="font-newsreader italic text-xl text-[#e8e3da]">{userName}</h3>
-                <p className="text-xs text-[#006670] font-mono font-bold mt-0.5">{userRole}</p>
-                <p className="font-mono text-[11px] text-[#8e8a83] mt-0.5">{user.id} · General Medical Council</p>
+                <h3 className="font-display text-xl text-ink">{userName}</h3>
+                <p className="text-xs text-accent font-mono font-semibold mt-0.5">{userRole}</p>
+                <p className="font-mono text-[11px] text-ink-2 mt-0.5">{user.id} · General Medical Council</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Full Name">
-                <Input value={userName} onChange={(e) => setUserName(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
+                <Input value={userName} onChange={(e) => setUserName(e.target.value)} className="bg-inset border-line text-ink" />
               </Field>
               <Field label="Clinical Email Address">
-                <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
+                <Input type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} className="bg-inset border-line text-ink" />
               </Field>
               <Field label="Assigned Role">
-                <Select value={userRole} onChange={(e) => setUserRole(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]">
+                <Select value={userRole} onChange={(e) => setUserRole(e.target.value)} className="bg-inset border-line text-ink">
                   <option value="Consultant Surgeon">Consultant Surgeon</option>
                   <option value="Consultant Anaesthetist">Consultant Anaesthetist</option>
                   <option value="Theatre Nurse Specialist">Theatre Nurse Specialist</option>
@@ -166,7 +167,7 @@ export default function SettingsPage() {
                 </Select>
               </Field>
               <Field label="Hospital Department">
-                <Input value={userDept} onChange={(e) => setUserDept(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
+                <Input value={userDept} onChange={(e) => setUserDept(e.target.value)} className="bg-inset border-line text-ink" />
               </Field>
             </div>
           </div>
@@ -174,23 +175,23 @@ export default function SettingsPage() {
 
         {/* TAB 2: HOSPITAL */}
         <TabsContent value="hospital">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-6">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Hospital Name">
-                <Input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
+                <Input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className="bg-inset border-line text-ink" />
               </Field>
               <Field label="Physical Address">
-                <Input value={hospitalAddress} onChange={(e) => setHospitalAddress(e.target.value)} className="bg-[#141519] border-[#28292e] text-[#e8e3da]" />
+                <Input value={hospitalAddress} onChange={(e) => setHospitalAddress(e.target.value)} className="bg-inset border-line text-ink" />
               </Field>
             </div>
 
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670] mb-3">Operating Suites ({rooms.length})</p>
+              <p className="text-xs font-medium text-accent mb-3">Operating Suites ({rooms.length})</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {rooms.map((r) => (
-                  <div key={r.id} className="p-3.5 rounded-xl bg-[#141519] border border-[#28292e] flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-[#e8e3da]">{r.id} — {r.label}</span>
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#10b981]">Laminar Flow Active</span>
+                  <div key={r.id} className="p-3.5 rounded-xl bg-inset border border-line flex items-center justify-between">
+                    <span className="font-mono text-xs font-semibold text-ink">{r.id} — {r.label}</span>
+                    <span className="text-xs font-medium text-ok">Laminar Flow Active</span>
                   </div>
                 ))}
               </div>
@@ -200,13 +201,13 @@ export default function SettingsPage() {
 
         {/* TAB 3: TEAM & ROLES */}
         <TabsContent value="team">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670]">Staff Roster</p>
-              <h3 className="font-semibold text-xs text-[#e8e3da] mt-0.5">Clinical Permissions & Roles</h3>
+              <p className="text-xs font-medium text-accent">Staff Roster</p>
+              <h3 className="font-semibold text-xs text-ink mt-0.5">Clinical Permissions & Roles</h3>
             </div>
 
-            <div className="divide-y divide-[#28292e]">
+            <div className="divide-y divide-line">
               {[
                 { name: "Dr. Amina Haddad", role: "Consultant Orthopaedic Surgeon", perms: "Full Surgical & Documentation Sign-off", active: true },
                 { name: "Dr. Elena Rodriguez", role: "Consultant Anesthesiologist", perms: "Anesthesia Protocol & Drug Authorization", active: true },
@@ -218,13 +219,13 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-3">
                     <Avatar name={staff.name} size="sm" />
                     <div>
-                      <p className="font-semibold text-sm text-[#e8e3da]">{staff.name}</p>
-                      <p className="font-mono text-[11px] text-[#006670]">{staff.role}</p>
+                      <p className="font-semibold text-sm text-ink">{staff.name}</p>
+                      <p className="font-mono text-[11px] text-accent">{staff.role}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-xs text-[#8e8a83] block">{staff.perms}</span>
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#10b981]">Active Session</span>
+                    <span className="text-xs text-ink-2 block">{staff.perms}</span>
+                    <span className="text-xs font-medium text-ok">Active Session</span>
                   </div>
                 </div>
               ))}
@@ -234,17 +235,17 @@ export default function SettingsPage() {
 
         {/* TAB 4: NOTIFICATIONS */}
         <TabsContent value="notifications">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-4">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670]">Alert Routing</p>
-              <h3 className="font-semibold text-xs text-[#e8e3da] mt-0.5">Notification Channels</h3>
+              <p className="text-xs font-medium text-accent">Alert Routing</p>
+              <h3 className="font-semibold text-xs text-ink mt-0.5">Notification Channels</h3>
             </div>
 
-            <div className="divide-y divide-[#28292e] text-xs">
+            <div className="divide-y divide-line text-xs">
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">Email Notifications</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Send critical operative summaries to registered clinical email.</p>
+                  <p className="font-semibold text-sm text-ink">Email Notifications</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Send critical operative summaries to registered clinical email.</p>
                 </div>
                 <Switch
                   checked={prefs.emailAlerts}
@@ -254,8 +255,8 @@ export default function SettingsPage() {
 
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">In-App Live Alerts</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Display real-time toast popups when intraoperative events trigger.</p>
+                  <p className="font-semibold text-sm text-ink">In-App Live Alerts</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Display real-time toast popups when intraoperative events trigger.</p>
                 </div>
                 <Switch
                   checked={prefs.inAppAlerts}
@@ -265,8 +266,8 @@ export default function SettingsPage() {
 
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">Event Verification Alerts</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Notify circulating nurse when unverified AI events reach queue.</p>
+                  <p className="font-semibold text-sm text-ink">Event Verification Alerts</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Notify circulating nurse when unverified AI events reach queue.</p>
                 </div>
                 <Switch
                   checked={prefs.eventAlerts}
@@ -276,8 +277,8 @@ export default function SettingsPage() {
 
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">Documentation Sign-Off Reminders</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Remind consultant to authorize operative notes prior to discharge.</p>
+                  <p className="font-semibold text-sm text-ink">Documentation Sign-Off Reminders</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Remind consultant to authorize operative notes prior to discharge.</p>
                 </div>
                 <Switch
                   checked={prefs.docReminders}
@@ -290,17 +291,17 @@ export default function SettingsPage() {
 
         {/* TAB 5: AI & MONITORING */}
         <TabsContent value="ai">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-6">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-6">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670]">Simulation Parameters</p>
-              <h3 className="font-semibold text-xs text-[#e8e3da] mt-0.5">AI Sensing & Confidence Thresholds</h3>
+              <p className="text-xs font-medium text-accent">Simulation Parameters</p>
+              <h3 className="font-semibold text-xs text-ink mt-0.5">AI Sensing & Confidence Thresholds</h3>
             </div>
 
             {/* Confidence Threshold Slider */}
-            <div className="p-5 rounded-2xl bg-[#141519] border border-[#28292e] space-y-3">
+            <div className="p-5 rounded-xl bg-inset border border-line space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-sm text-[#e8e3da]">Event Detection Confidence Threshold</span>
-                <span className="font-mono font-bold text-[#0059bb] text-base tabular-nums">
+                <span className="font-semibold text-sm text-ink">Event Detection Confidence Threshold</span>
+                <span className="font-mono font-semibold text-accent text-base tabular-nums">
                   {Math.round(prefs.confidenceThreshold * 100)}%
                 </span>
               </div>
@@ -313,18 +314,18 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setPrefs((prev) => ({ ...prev, confidenceThreshold: parseFloat(e.target.value) }))
                 }
-                className="w-full accent-[#0059bb] cursor-pointer"
+                className="w-full accent-accent cursor-pointer"
               />
-              <p className="text-xs text-[#8e8a83]">
+              <p className="text-xs text-ink-2">
                 Events detected below this threshold are automatically flagged as unverified and require mandatory manual confirmation.
               </p>
             </div>
 
-            <div className="divide-y divide-[#28292e] text-xs">
+            <div className="divide-y divide-line text-xs">
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">AI Assistant Engine</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Enable natural language queries against operative records.</p>
+                  <p className="font-semibold text-sm text-ink">AI Assistant Engine</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Enable natural language queries against operative records.</p>
                 </div>
                 <Switch
                   checked={prefs.aiAssistantActive}
@@ -334,8 +335,8 @@ export default function SettingsPage() {
 
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">Ambient Audio Transcription</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Simulate continuous multi-speaker speech capture in operating suite.</p>
+                  <p className="font-semibold text-sm text-ink">Ambient Audio Transcription</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Simulate continuous multi-speaker speech capture in operating suite.</p>
                 </div>
                 <Switch
                   checked={prefs.audioCaptureActive}
@@ -345,8 +346,8 @@ export default function SettingsPage() {
 
               <div className="py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-sm text-[#e8e3da]">Computer Vision Instrument Tracking</p>
-                  <p className="text-xs text-[#8e8a83] mt-0.5">Render bounding boxes and sponge count optical overlays.</p>
+                  <p className="font-semibold text-sm text-ink">Computer Vision Instrument Tracking</p>
+                  <p className="text-xs text-ink-2 mt-0.5">Render bounding boxes and sponge count optical overlays.</p>
                 </div>
                 <Switch
                   checked={prefs.videoVisionActive}
@@ -359,17 +360,37 @@ export default function SettingsPage() {
 
         {/* TAB 6: SECURITY & AUDIT */}
         <TabsContent value="security">
-          <div className="rounded-2xl bg-[#18191d] border border-[#28292e] p-6 space-y-6">
+          <div className="rounded-xl bg-surface border border-line p-6 space-y-6">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#006670]">Security</p>
-              <h3 className="font-semibold text-xs text-[#e8e3da] mt-0.5">Workstation Session & Data Management</h3>
+              <p className="text-xs font-medium text-accent">Security</p>
+              <h3 className="font-semibold text-xs text-ink mt-0.5">Workstation Session & Data Management</h3>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] space-y-2 text-xs">
-              <h4 className="font-semibold text-sm text-[#e8e3da] flex items-center gap-2">
-                <RxLockClosed className="text-[#0059bb]" /> Active Workstation Session
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-3 text-sm" aria-label="Demo controls">
+              <h4 className="font-semibold text-ink">Demo controls</h4>
+              <p className="text-ink-2">
+                Demo time <span className="font-mono tabular-nums text-ink">{now.toLocaleTimeString("en-GB")}</span> · running at <span className="font-mono text-ink">{clock.speed}×</span> · assistant mode <span className="font-mono text-ink">{aiMode}</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {[1, 10, 60].map((sp) => (
+                  <Button key={sp} size="sm" variant={clock.speed === sp ? "primary" : "secondary"} onClick={() => setClock({ speed: sp })}>{sp}×</Button>
+                ))}
+                <Button size="sm" variant="secondary" onClick={() => setClock({ jumpMinutes: 10 })}>+10 min</Button>
+                <Button size="sm" variant="secondary" onClick={() => setClock({ reset: true })}>Reset clock</Button>
+              </div>
+              <p className="text-xs text-ink-3">Speeding the clock up shows the 60-minute tourniquet alert in about a minute at 60×.</p>
+              {aiError && <p role="alert" className="text-sm text-critical">Last assistant error ({aiError.kind}): {aiError.error}. If the AI login expired, sign in again in a terminal, or switch to demo mode.</p>}
+              <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                <Button size="sm" variant="secondary" onClick={async () => { await api("/api/demo/simulate", { body: { action: "start", speed: 20 } }); toast({ title: "Simulation started", description: "A whole knee replacement runs in about 8 minutes. Open the wall display.", tone: "success" }); }}>Reset and run simulation (20×)</Button>
+                <Button size="sm" variant="ghost" onClick={async () => { await api("/api/demo/simulate", { body: { action: "stop" } }); await setClock({ speed: 1 }); toast({ title: "Simulation stopped" }); }}>Stop simulation</Button>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-2 text-xs">
+              <h4 className="font-semibold text-sm text-ink flex items-center gap-2">
+                <RxLockClosed className="text-accent" /> Active Workstation Session
               </h4>
-              <div className="grid grid-cols-2 gap-3 text-xs text-[#8e8a83] font-mono">
+              <div className="grid grid-cols-2 gap-3 text-xs text-ink-2 font-mono">
                 <div>Client: Chrome on Windows</div>
                 <div>IP: 192.168.10.44 (Internal VLAN)</div>
                 <div>Encryption: AES-256 local storage</div>
@@ -377,18 +398,18 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#141519] border border-[#28292e] text-xs space-y-1">
-              <span className="font-semibold text-[#e8e3da] block">Local Demonstration Cache</span>
-              <p className="font-mono text-xs text-[#8e8a83]">
+            <div className="p-4 rounded-xl bg-inset border border-line text-xs space-y-1">
+              <span className="font-semibold text-ink block">Local Demonstration Cache</span>
+              <p className="font-mono text-xs text-ink-2">
                 {patients.length} patients · {cases.length} surgical cases · {events.length} detected events · {notes.length} operative notes
               </p>
             </div>
 
             {/* Reset Demo Data Button */}
-            <div className="pt-4 border-t border-[#28292e] flex items-center justify-between">
+            <div className="pt-4 border-t border-line flex items-center justify-between">
               <div>
-                <p className="text-sm font-semibold text-[#e8e3da]">Reset Demonstration Data</p>
-                <p className="text-xs text-[#8e8a83] mt-0.5">Purges local edits and restores original synthetic NHS data.</p>
+                <p className="text-sm font-semibold text-ink">Reset Demonstration Data</p>
+                <p className="text-xs text-ink-2 mt-0.5">Purges local edits and restores original synthetic NHS data.</p>
               </div>
               <Button variant="danger" size="sm" onClick={() => setResetDialogOpen(true)}>
                 <RxReload className="mr-1.5" /> Reset Data
@@ -403,7 +424,7 @@ export default function SettingsPage() {
         open={resetDialogOpen}
         onOpenChange={setResetDialogOpen}
         title="Reset All Demonstration Records?"
-        description="This will clear all registered patients, created cases, and edited operative notes from browser storage."
+        description="This clears every patient, case, entry and note added since the start and restores the demo data on the server."
         size="sm"
         footer={
           <div className="flex gap-2.5">
@@ -416,7 +437,7 @@ export default function SettingsPage() {
           </div>
         }
       >
-        <p className="text-xs text-[#8e8a83]">
+        <p className="text-xs text-ink-2">
           The application will reload factory demonstration records for St. Martin&apos;s Teaching Hospital.
         </p>
       </Dialog>

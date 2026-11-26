@@ -17,23 +17,23 @@ import {
   YAxis,
 } from "recharts";
 
-const AXIS = { fontSize: 10, fill: "#8e8a83", fontFamily: "JetBrains Mono" } as const;
-const GRID = "#28292e";
-const SAPPHIRE = "#0059bb";
-const TEAL = "#006670";
-const CORAL = "#f26a4b";
-const EMERALD = "#10b981";
-const AMBER = "#f59e0b";
-const MUTED_BG = "#1f2026";
+const AXIS = { fontSize: 10, fill: "#a1a1a6", fontFamily: "JetBrains Mono" } as const;
+const GRID = "#26262a";
+const SAPPHIRE = "#0a84ff";
+const TEAL = "#0a84ff";
+const CORAL = "#ff453a";
+const EMERALD = "#30d158";
+const AMBER = "#ff9f0a";
+const MUTED_BG = "#1c1c1f";
 
-export const CHART_PALETTE = ["#0059bb", "#006670", "#10b981", "#f26a4b", "#f59e0b", "#8e8a83"];
+export const CHART_PALETTE = ["#0a84ff", "#0a84ff", "#30d158", "#ff453a", "#ff9f0a", "#a1a1a6"];
 
 const tooltipStyle = {
   fontSize: 12,
   borderRadius: 12,
-  backgroundColor: "#18191d",
-  border: "1px solid #28292e",
-  color: "#e8e3da",
+  backgroundColor: "#121214",
+  border: "1px solid #26262a",
+  color: "#f5f5f7",
   boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
   padding: "8px 12px",
   fontFamily: "Inter, sans-serif",
@@ -165,7 +165,7 @@ export function EventMixChart({
           innerRadius={48}
           outerRadius={76}
           paddingAngle={3}
-          stroke="#18191d"
+          stroke="#121214"
           strokeWidth={2}
         >
           {data.map((entry, index) => (

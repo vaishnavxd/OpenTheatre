@@ -7,26 +7,26 @@ export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#0059bb] text-white hover:bg-[#0070ea] shadow-md shadow-[#0059bb]/20 font-bold active:scale-[0.98]",
+    "bg-accent text-white hover:bg-accent-hover font-semibold active:translate-y-px",
   secondary:
-    "bg-[#18191d] text-[#e8e3da] hover:bg-[#202127] border border-[#28292e] font-semibold active:scale-[0.98]",
+    "bg-surface text-ink hover:bg-elevated border border-line font-medium active:translate-y-px",
   accent:
-    "bg-[#006670] text-white hover:bg-[#007c89] font-bold shadow-md shadow-[#006670]/20 active:scale-[0.98]",
+    "bg-accent text-white hover:bg-accent-hover font-semibold active:translate-y-px",
   outline:
-    "border border-[#28292e] bg-transparent text-[#e8e3da] hover:bg-[#18191d] font-semibold active:scale-[0.98]",
+    "border border-line bg-transparent text-ink hover:bg-surface font-medium active:translate-y-px",
   ghost:
-    "text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#18191d] active:scale-[0.98]",
+    "text-ink-2 hover:text-ink hover:bg-surface active:translate-y-px",
   danger:
-    "bg-[#f26a4b] text-white hover:bg-[#d95336] font-bold shadow-md shadow-[#f26a4b]/20 active:scale-[0.98]",
+    "bg-critical text-white hover:bg-critical-hover font-semibold active:translate-y-px",
   subtle:
-    "bg-[#18191d] text-[#8e8a83] hover:text-[#e8e3da] hover:bg-[#1f2026] border border-[#28292e] font-medium active:scale-[0.98]",
+    "bg-surface text-ink-2 hover:text-ink hover:bg-elevated border border-line font-medium active:translate-y-px",
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-xs rounded-xl",
-  md: "h-9 px-4 text-xs rounded-xl",
-  lg: "h-11 px-6 text-sm rounded-xl font-bold",
-  icon: "h-8 w-8 rounded-xl",
+  sm: "h-8 px-3 text-[13px] rounded-lg",
+  md: "h-9 px-3.5 text-[13px] rounded-lg",
+  lg: "h-11 px-5 text-sm rounded-lg",
+  icon: "h-9 w-9 rounded-lg",
 };
 
 export function buttonClasses(
@@ -35,7 +35,7 @@ export function buttonClasses(
   className?: string,
 ): string {
   return cn(
-    "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap transition-all duration-150 ease-out",
+    "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap transition-[background-color,color,border-color,transform] duration-150 ease-out",
     "disabled:pointer-events-none disabled:opacity-40",
     variants[variant],
     sizes[size],

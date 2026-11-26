@@ -17,7 +17,6 @@ import {
 } from "react-icons/rx";
 import { PageHeader } from "@/components/layout/page-header";
 import { useAppData } from "@/lib/store";
-import { DEMO_NOW } from "@/lib/mock-data";
 import { ageFromDob, formatDate, formatTime, isoFromDateTime } from "@/lib/utils";
 import {
   Avatar,
@@ -98,7 +97,7 @@ export default function NewSurgicalCasePage() {
     [patients, patientId],
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: Record<string, string> = {};
 
@@ -119,7 +118,7 @@ export default function NewSurgicalCasePage() {
 
     const scheduledAt = isoFromDateTime(date, time);
 
-    const created = addCase({
+    const created = await addCase({
       patientId,
       procedure: laterality !== "N/A" ? `${procedure.trim()} (${laterality})` : procedure.trim(),
       scheduledAt,
@@ -143,6 +142,7 @@ export default function NewSurgicalCasePage() {
       equipment: equipmentList.split(",").map((s) => s.trim()).filter(Boolean),
     });
 
+    if (!created) return;
     toast({
       title: "Surgical Case Created",
       description: `${created.procedure} booked in ${created.orRoom} for ${formatDate(scheduledAt)}.`,
@@ -157,31 +157,31 @@ export default function NewSurgicalCasePage() {
       <div className="flex items-center justify-between">
         <Link
           href="/surgical-cases"
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8e8a83] hover:text-[#e8e3da] transition-colors"
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-2 hover:text-ink transition-colors"
         >
           <RxArrowLeft className="h-3.5 w-3.5" /> Back to Case List
         </Link>
       </div>
 
       <PageHeader
-        eyebrow="Theatre Scheduling"
-        title="New Surgical Case Booking"
-        description="Configure clinical team assignments, theatre suite reservation, anesthetic protocol, and equipment requirements."
+        eyebrow="Scheduling"
+        title="Book a case"
+        description="Choose the patient, room, team and anaesthetic plan, and list the instruments and implants the case needs."
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Patient Selection */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">1. Patient Selection & Identification</h3>
-            <p className="text-xs text-[#8e8a83]">Select an enrolled clinical candidate. Review baseline demographics and known allergies.</p>
+            <h3 className="font-display text-xl text-ink">1. Patient Selection & Identification</h3>
+            <p className="text-xs text-ink-2">Select an enrolled clinical candidate. Review baseline demographics and known allergies.</p>
           </div>
           <div className="space-y-4 pt-2">
             <Field label="Candidate Patient" required error={errors.patientId}>
               <Select
                 value={patientId}
                 onChange={(e) => setPatientId(e.target.value)}
-                className="font-medium text-xs bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="font-medium text-xs bg-inset border-line text-ink"
               >
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -192,20 +192,20 @@ export default function NewSurgicalCasePage() {
             </Field>
 
             {selectedPatient && (
-              <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="rounded-xl bg-inset border border-line p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-3">
                   <Avatar name={selectedPatient.name} size="sm" />
                   <div>
-                    <p className="font-semibold text-[#e8e3da]">{selectedPatient.name}</p>
-                    <p className="font-mono text-[11px] text-[#8e8a83] mt-0.5">
+                    <p className="font-semibold text-ink">{selectedPatient.name}</p>
+                    <p className="font-mono text-[11px] text-ink-2 mt-0.5">
                       ID: {selectedPatient.id} · DOB: {formatDate(selectedPatient.dob)} ({ageFromDob(selectedPatient.dob)} yrs)
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83]">Blood Group:</span>
-                  <span className="font-mono font-bold text-[#e8e3da]">{selectedPatient.bloodGroup}</span>
+                  <span className="text-xs text-ink-2">Blood Group:</span>
+                  <span className="font-mono font-semibold text-ink">{selectedPatient.bloodGroup}</span>
                   {selectedPatient.allergies.length > 0 ? (
                     <Badge variant="danger" dot>
                       {selectedPatient.allergies.length} Allergies Documented
@@ -220,10 +220,10 @@ export default function NewSurgicalCasePage() {
         </div>
 
         {/* Section 2: Procedure Details */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">2. Procedure Details & Surgical Site</h3>
-            <p className="text-xs text-[#8e8a83]">Operation name, surgical classification, and anatomical laterality.</p>
+            <h3 className="font-display text-xl text-ink">2. Procedure Details & Surgical Site</h3>
+            <p className="text-xs text-ink-2">Operation name, surgical classification, and anatomical laterality.</p>
           </div>
           <div className="space-y-4 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -236,7 +236,7 @@ export default function NewSurgicalCasePage() {
                       if (errors.procedure) setErrors((prev) => ({ ...prev, procedure: "" }));
                     }}
                     placeholder="e.g. Total Hip Replacement (Arthroplasty)"
-                    className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                    className="bg-inset border-line text-ink"
                   />
                 </Field>
               </div>
@@ -245,7 +245,7 @@ export default function NewSurgicalCasePage() {
                 <Select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="Orthopaedic">Orthopaedic Surgery</option>
                   <option value="General">General & Abdominal</option>
@@ -261,7 +261,7 @@ export default function NewSurgicalCasePage() {
                 <Select
                   value={laterality}
                   onChange={(e) => setLaterality(e.target.value as any)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="Right">Right Side</option>
                   <option value="Left">Left Side</option>
@@ -274,7 +274,7 @@ export default function NewSurgicalCasePage() {
                 <Select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as any)}
-                  className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                  className="bg-inset border-line text-ink"
                 >
                   <option value="Routine">Routine Elective</option>
                   <option value="Urgent">Urgent (Within 48 hours)</option>
@@ -286,17 +286,17 @@ export default function NewSurgicalCasePage() {
         </div>
 
         {/* Section 3: Surgical Team Assignment */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">3. Surgical Team Assignment</h3>
-            <p className="text-xs text-[#8e8a83]">Consultant operator and assisting surgeon.</p>
+            <h3 className="font-display text-xl text-ink">3. Surgical Team Assignment</h3>
+            <p className="text-xs text-ink-2">Consultant operator and assisting surgeon.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <Field label="Lead Consultant Surgeon" required>
               <Select
                 value={leadSurgeon}
                 onChange={(e) => setLeadSurgeon(e.target.value)}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               >
                 {SURGEONS.map((s) => (
                   <option key={s} value={s}>
@@ -310,7 +310,7 @@ export default function NewSurgicalCasePage() {
               <Select
                 value={assistantSurgeon}
                 onChange={(e) => setAssistantSurgeon(e.target.value)}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               >
                 {SURGEONS.filter((s) => s !== leadSurgeon).map((s) => (
                   <option key={s} value={s}>
@@ -323,17 +323,17 @@ export default function NewSurgicalCasePage() {
         </div>
 
         {/* Section 4: Operating Theatre Suite */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">4. Operating Theatre Suite</h3>
-            <p className="text-xs text-[#8e8a83]">Select designated operating theatre with appropriate laminar flow or imaging capability.</p>
+            <h3 className="font-display text-xl text-ink">4. Operating Theatre Suite</h3>
+            <p className="text-xs text-ink-2">Select designated operating theatre with appropriate laminar flow or imaging capability.</p>
           </div>
           <div className="pt-2">
             <Field label="Assigned Theatre" required>
               <Select
                 value={orRoom}
                 onChange={(e) => setOrRoom(e.target.value)}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               >
                 {OR_ROOMS.map((r) => {
                   const liveRoom = rooms.find((rm) => rm.id === r.id);
@@ -349,10 +349,10 @@ export default function NewSurgicalCasePage() {
         </div>
 
         {/* Section 5: Timing & Duration */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">5. Timing & Expected Duration</h3>
-            <p className="text-xs text-[#8e8a83]">Target incision schedule and duration calculation.</p>
+            <h3 className="font-display text-xl text-ink">5. Timing & Expected Duration</h3>
+            <p className="text-xs text-ink-2">Target incision schedule and duration calculation.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
             <Field label="Scheduled Date" required error={errors.date}>
@@ -363,7 +363,7 @@ export default function NewSurgicalCasePage() {
                   setDate(e.target.value);
                   if (errors.date) setErrors((prev) => ({ ...prev, date: "" }));
                 }}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
 
@@ -375,7 +375,7 @@ export default function NewSurgicalCasePage() {
                   setTime(e.target.value);
                   if (errors.time) setErrors((prev) => ({ ...prev, time: "" }));
                 }}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
 
@@ -387,24 +387,24 @@ export default function NewSurgicalCasePage() {
                 step={15}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
           </div>
         </div>
 
         {/* Section 6: Anesthesia Information */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">6. Anesthetic Management</h3>
-            <p className="text-xs text-[#8e8a83]">Anesthesia methodology and consultant anesthesiologist.</p>
+            <h3 className="font-display text-xl text-ink">6. Anesthetic Management</h3>
+            <p className="text-xs text-ink-2">Anesthesia methodology and consultant anesthesiologist.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <Field label="Anesthesia Type" required>
               <Select
                 value={anesthesiaType}
                 onChange={(e) => setAnesthesiaType(e.target.value)}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               >
                 <option value="General Anesthesia with ETT">General Anesthesia with ETT</option>
                 <option value="General Anesthesia with LMA">General Anesthesia with LMA</option>
@@ -418,7 +418,7 @@ export default function NewSurgicalCasePage() {
               <Select
                 value={anesthesiologist}
                 onChange={(e) => setAnesthesiologist(e.target.value)}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               >
                 {ANESTHESIOLOGISTS.map((a) => (
                   <option key={a} value={a}>
@@ -431,10 +431,10 @@ export default function NewSurgicalCasePage() {
         </div>
 
         {/* Section 7: Surgical Notes & Equipment */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#28292e] space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">7. Equipment, Implants & Special Requests</h3>
-            <p className="text-xs text-[#8e8a83]">Instrument sets, prosthetic components, and crossmatch instructions.</p>
+            <h3 className="font-display text-xl text-ink">7. Equipment, Implants & Special Requests</h3>
+            <p className="text-xs text-ink-2">Instrument sets, prosthetic components, and crossmatch instructions.</p>
           </div>
           <div className="space-y-4 pt-2">
             <Field label="Required Surgical Equipment / Implants">
@@ -442,7 +442,7 @@ export default function NewSurgicalCasePage() {
                 value={equipmentList}
                 onChange={(e) => setEquipmentList(e.target.value)}
                 placeholder="e.g. Titanium plate 3.5mm, C-arm imaging, blood salvage"
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
 
@@ -452,42 +452,42 @@ export default function NewSurgicalCasePage() {
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Lateral decubitus position, protect peroneal nerve, tranexamic acid 1g on induction."
                 rows={3}
-                className="bg-[#141519] border-[#28292e] text-[#e8e3da]"
+                className="bg-inset border-line text-ink"
               />
             </Field>
           </div>
         </div>
 
         {/* Section 8: Review & Confirmation */}
-        <div className="rounded-2xl bg-[#18191d] p-6 border border-[#0059bb]/40 space-y-4">
+        <div className="rounded-xl bg-surface p-6 border border-accent/40 space-y-4">
           <div>
-            <h3 className="font-newsreader italic text-xl text-[#e8e3da]">8. Review & Final Confirmation</h3>
-            <p className="text-xs text-[#8e8a83]">Summary of case configuration before locking into theatre schedule.</p>
+            <h3 className="font-display text-xl text-ink">8. Review & Final Confirmation</h3>
+            <p className="text-xs text-ink-2">Summary of case configuration before locking into theatre schedule.</p>
           </div>
-          <div className="rounded-xl bg-[#141519] border border-[#28292e] p-4 space-y-3 text-xs">
+          <div className="rounded-xl bg-inset border border-line p-4 space-y-3 text-xs">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83] block">Patient</span>
-                <span className="font-semibold text-[#e8e3da]">{selectedPatient?.name ?? "—"}</span>
+                <span className="text-xs text-ink-2 block">Patient</span>
+                <span className="font-semibold text-ink">{selectedPatient?.name ?? "—"}</span>
               </div>
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83] block">Operation</span>
-                <span className="font-semibold text-[#e8e3da] truncate block">
+                <span className="text-xs text-ink-2 block">Operation</span>
+                <span className="font-semibold text-ink truncate block">
                   {procedure || "Unspecified"} ({laterality})
                 </span>
               </div>
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83] block">Theatre</span>
-                <span className="font-mono font-bold text-[#006670]">{orRoom}</span>
+                <span className="text-xs text-ink-2 block">Theatre</span>
+                <span className="font-mono font-semibold text-accent">{orRoom}</span>
               </div>
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#8e8a83] block">Schedule</span>
-                <span className="font-mono text-[#e8e3da]">{date} {time} ({durationMinutes}m)</span>
+                <span className="text-xs text-ink-2 block">Schedule</span>
+                <span className="font-mono text-ink">{date} {time} ({durationMinutes}m)</span>
               </div>
             </div>
 
-            <div className="border-t border-[#28292e] pt-3 flex items-center justify-between text-[#8e8a83] text-xs">
-              <span>Surgeon: <strong className="text-[#e8e3da]">{leadSurgeon}</strong> | Anesthesia: <strong className="text-[#e8e3da]">{anesthesiologist}</strong></span>
+            <div className="border-t border-line pt-3 flex items-center justify-between text-ink-2 text-xs">
+              <span>Surgeon: <strong className="text-ink">{leadSurgeon}</strong> | Anesthesia: <strong className="text-ink">{anesthesiologist}</strong></span>
               <Badge variant={priority === "Emergency" ? "danger" : priority === "Urgent" ? "warning" : "neutral"}>
                 {priority} Priority
               </Badge>

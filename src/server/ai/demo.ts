@@ -1,0 +1,90 @@
+import type { CasePlan } from "@/types";
+import { normaliseDrug } from "../rules/drugs";
+import type { Listened } from "./listen";
+
+// AI_MODE=demo: the same four functions as the live assistant, but rule-based and offline. Deterministic, so a demo never fails.
+const ids = (record: string, prefix: string) => record.split("\n").filter((l) => l.startsWith(`[${prefix}`));
+const idOf = (line: string) => line.slice(1, line.indexOf("]"));
+const textOf = (line: string) => line.slice(line.indexOf("]") + 2);
+const NOT_FOUND = { found: false, answer: "Not in the record.", spoken: "That is not in the record.", sourceIds: [] as string[] };
+
+export function demoAsk(record: string, question: string) {
+  const q = question.toLowerCase();
+  if (/allerg/.test(q)) {
+    const lines = ids(record, "allergy:");
+    const named = lines.filter((l) => !l.startsWith("[allergy:none"));
+    const answer = named.length ? `Yes. ${named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ")}.` : "No known allergies.";
+    return { found: true, answer, spoken: answer.replace(/\bIV\b/g, "I V"), sourceIds: lines.map(idOf) };
+  }
+  if (/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) {
+    const lines = ids(record, "plan:implant");
+    if (lines.length) { const a = lines.map((l) => textOf(l).replace(/^Planned /, "")).join("; ") + "."; return { found: true, answer: a, spoken: a, sourceIds: lines.map(idOf) }; }
+  }
+  if (/tourniquet/.test(q)) {
+    const line = ids(record, "timer:tourniquet")[0];
+    if (line) {
+      const m = textOf(line).match(/(running for|after) (\d+) min/);
+      const a = m ? `${m[2]} minutes. ${textOf(line)}.` : textOf(line);
+      return { found: true, answer: a, spoken: m ? `${m[2]} minutes.` : a, sourceIds: [idOf(line)] };
+    }
+    return NOT_FOUND;
+  }
+  const drug = normaliseDrug(q);
+  if (drug && /when|what time|given|started|gave/.test(q)) {
+    const line = ids(record, "event:").reverse().find((l) => new RegExp(drug.name, "i").test(l));
+    if (line) { const t = line.match(/\] (\d{2}:\d{2})/)![1]; return { found: true, answer: `At ${t}. ${textOf(line)}.`, spoken: `At ${t}.`, sourceIds: [idOf(line)] }; }
+  }
+  return NOT_FOUND;
+}
+
+const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
+const num = (w: string) => (/^\d+(\.\d+)?$/.test(w) ? Number(w) : NUM[w.toLowerCase()]);
+const blank = (): Listened => ({ kind: "ignore", category: null, description: "", drug: null, dose: null, unit: null, route: null, component: null, size: null, lot: null, timer: null, step: null, confidence: 0 });
+
+export function demoListen(utterance: string, steps: string[], planMeds?: CasePlan["medicines"]): Listened {
+  const t = utterance.toLowerCase().replace(/[.,!?]/g, "");
+  const ev = (p: Partial<Listened>): Listened => ({ ...blank(), kind: "event", confidence: 0.9, ...p });
+  if (/tourniquet (on|inflated|up)|inflat\w* the tourniquet|tourniquet.*(inflated|up) to/.test(t)) return ev({ category: "device", description: "Tourniquet on", timer: { kind: "tourniquet", action: "start" } });
+  if (/tourniquet (off|down|released)|releas\w* the tourniquet/.test(t)) return ev({ category: "device", description: "Tourniquet off", timer: { kind: "tourniquet", action: "stop" } });
+  if (/knife to skin|(start\w*|making) the incision/.test(t)) return ev({ category: "milestone", description: "Incision", step: "Incision", timer: { kind: "incision", action: "start" } });
+  const med = t.match(/(\w+)\s+(?:grams?|g|milligrams?|mg|micrograms?|mcg)\b/);
+  const drug = normaliseDrug(t);
+  if (drug && med) {
+    const unit = /micrograms?|\bmcg\b/.test(t) ? "mcg" : /milligrams?|\bmg\b/.test(t) ? "mg" : "g";
+    const dose = num(med[1]);
+    if (dose !== undefined) {
+      const route = planMeds?.find((m) => m.name === drug.name)?.route ?? null;
+      return ev({ category: "medication", drug: drug.name, dose, unit, route, description: `${drug.name[0].toUpperCase()}${drug.name.slice(1)} ${dose} ${unit}${route ? ` ${route}` : ""}` });
+    }
+  }
+  const imp = t.match(/(femoral|tibial|insert|patell\w*)/);
+  const size = t.match(/size (\w+)/);
+  if (imp && size && num(size[1]) !== undefined) {
+    const component = imp[1].startsWith("patell") ? "patella" : (imp[1] as "femoral" | "tibial" | "insert");
+    return ev({ category: "implant", component, size: String(num(size[1])), description: `${component[0].toUpperCase()}${component.slice(1)} component size ${num(size[1])}` });
+  }
+  const step = steps.find((s) => t.includes(s.toLowerCase()));
+  if (step) return ev({ category: "milestone", step, description: step });
+  if (/saw|suction|diathermy|cutting guide|retractor/.test(t)) return ev({ category: /back|returned|done/.test(t) ? "instrument_usage" : "instrument_request", description: utterance.trim().slice(0, 80) });
+  return blank();
+}
+
+export const demoLabel = () => ({ readable: true, manufacturer: "Demo Ortho", productName: "Knee femoral component", component: "femoral" as const, size: "6", side: "right" as const, ref: "DO-FEM-6R", lot: "2291-B", expiry: "2028-03-31", confidence: 0.95 });
+
+export function demoNote(record: string) {
+  const ev = ids(record, "event:");
+  const pick = (re: RegExp) => ev.filter((l) => re.test(l));
+  const sec = (id: string, lines: string[], fallback = "Not recorded.") => ({
+    id, content: lines.length ? lines.map((l) => textOf(l).replace(/ \(confirmed by [^)]*\)$/, "")).join(". ") + "." : fallback, sourceIds: lines.map(idOf),
+  });
+  return { sections: [
+    { id: "s4", content: "Not recorded.", sourceIds: [] },
+    { id: "s5", content: "Not recorded.", sourceIds: [] },
+    sec("s6", pick(/milestone|device/)),
+    sec("s7", pick(/implant|instrument/)),
+    sec("s8", pick(/medication/)),
+    sec("s9", pick(/deviation|milestone|device|implant/)),
+    sec("s10", pick(/unexpected/), "None recorded."),
+    { id: "s11", content: "Not recorded.", sourceIds: [] },
+  ] };
+}

@@ -60,7 +60,7 @@ export function Dialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Dim backdrop */}
       <div
-        className="fixed inset-0 bg-[#101114]/85 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-canvas/85 backdrop-blur-xs transition-opacity"
         onClick={handleClose}
         aria-hidden="true"
       />
@@ -74,17 +74,17 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          "relative z-10 w-full rounded-2xl bg-[#18191d] border border-[#28292e] shadow-2xl overflow-hidden focus:outline-none",
+          "relative z-10 w-full rounded-xl bg-surface border border-line shadow-2xl overflow-hidden focus:outline-none",
           sizes[size],
         )}
       >
-        <div className="flex items-start justify-between border-b border-[#28292e] px-6 py-5">
+        <div className="flex items-start justify-between border-b border-line px-6 py-5">
           <div>
-            <h2 id={titleId} className="font-newsreader italic text-2xl font-normal text-[#e8e3da] leading-tight">
+            <h2 id={titleId} className="font-display text-2xl font-semibold text-ink leading-tight">
               {title}
             </h2>
             {description && (
-              <p id={descriptionId} className="mt-1 text-xs text-[#8e8a83] leading-normal font-sans">
+              <p id={descriptionId} className="mt-1 text-xs text-ink-2 leading-normal font-sans">
                 {description}
               </p>
             )}
@@ -93,7 +93,7 @@ export function Dialog({
             type="button"
             onClick={handleClose}
             aria-label="Close dialog"
-            className="rounded-xl p-1.5 text-[#8e8a83] hover:bg-[#202127] hover:text-[#e8e3da] transition-colors"
+            className="rounded-xl p-1.5 text-ink-2 hover:bg-elevated hover:text-ink transition-colors"
           >
             <RxCross2 className="h-4 w-4" />
           </button>
@@ -102,7 +102,7 @@ export function Dialog({
         <div className="max-h-[75vh] overflow-y-auto px-6 py-5">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-3 border-t border-[#28292e] px-6 py-4 bg-[#141519]">
+          <div className="flex items-center justify-end gap-3 border-t border-line px-6 py-4 bg-inset">
             {footer}
           </div>
         )}

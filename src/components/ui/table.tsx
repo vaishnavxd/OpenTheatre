@@ -24,7 +24,7 @@ export function THead({
   return (
     <thead
       className={cn(
-        "bg-[#141519] border-b border-[#28292e]",
+        "bg-inset border-b border-line",
         className,
       )}
     >
@@ -41,7 +41,7 @@ export function TBody({
   children: React.ReactNode;
 }) {
   return (
-    <tbody className={cn("divide-y divide-[#28292e] bg-[#18191d]", className)}>
+    <tbody className={cn("divide-y divide-line bg-surface", className)}>
       {children}
     </tbody>
   );
@@ -55,7 +55,7 @@ export function TR({
   return (
     <tr
       className={cn(
-        "transition-colors duration-150 hover:bg-[#202127] group",
+        "transition-colors duration-150 hover:bg-elevated group",
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ export function TH({
   return (
     <th
       className={cn(
-        "px-5 py-3.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#8e8a83] select-none",
+        "px-5 py-3.5 text-xs font-medium text-ink-2 select-none",
         className,
       )}
       {...props}
@@ -90,7 +90,7 @@ export function TD({
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn("px-5 py-4 text-xs text-[#e8e3da] align-middle", className)}
+      className={cn("px-5 py-4 text-xs text-ink align-middle", className)}
       {...props}
     >
       {children}
