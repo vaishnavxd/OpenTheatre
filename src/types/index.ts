@@ -306,7 +306,7 @@ export const CHECKLIST_TEMPLATE: ReadonlyArray<{ id: string; label: string; requ
   { id: "site", label: "Surgical site verification", required: true },
 ];
 
-// ---- Backend types (docs/backend/01-data-model.md) ----
+// ---- Backend types ----
 export type MedicineUnit = "mg" | "g" | "mcg" | "units" | "ml";
 export type MedicineRoute = "IV" | "IM" | "SC" | "PO" | "topical" | "intra-articular" | "intrathecal";
 export interface PlannedMedicine {

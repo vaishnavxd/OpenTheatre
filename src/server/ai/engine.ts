@@ -8,7 +8,6 @@ import { db } from "../db";
 import { HttpError } from "../http";
 
 // All AI goes through this one function: the local AI command-line tool, run headless with the laptop's own login (no API key).
-// Flags and why: docs/backend/06-ai.md section 1.
 const BIN = () => process.env.AI_CLI; // set in .env.local (not in git)
 const RUN_DIR = join(process.env.OT_DATA_DIR ?? join(homedir(), ".ot-copilot"), "ai-runner");
 

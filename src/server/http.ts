@@ -19,7 +19,7 @@ export async function parseBody<T extends z.ZodType>(req: Request, schema: T): P
   return r.data;
 }
 
-/** Runs a handler and turns thrown HttpErrors into the JSON error shape from docs/backend/02-api.md. */
+/** Runs a handler and turns thrown HttpErrors into the JSON error shape { error: { code, message } }. */
 export async function handle(fn: () => Promise<unknown> | unknown): Promise<Response> {
   try {
     return Response.json(await fn());
