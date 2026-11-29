@@ -551,3 +551,15 @@ Good candidates, chosen by the research team based on interviews:
 | **AI model / LLM** | The AI that understands language and writes answers (here, Claude) |
 | **Demo mode without AI** | A version of the app that works with pre-written answers, for when AI is unavailable or usage limits are hit |
 | **Simulation mode** | Replays a scripted surgery at high speed, so the demo always works |.
+
+
+1. How do you record drug times and tourniquet times today? Who does it?
+2. Who writes the operation note, when, and how long does it take?
+3. What usually gets forgotten or recorded vaguely?
+4. During surgery, what do you most often need to look up? How do you do that now?
+5. Has a missing or wrong record ever caused a problem? (No patient names.)
+6. Would you be comfortable talking to an assistant during surgery? What would make you trust it?
+7. Who would be the right person to confirm entries: the circulating nurse, or someone else?
+8. Would a screen on the wall help or distract?
+9. What would make this useless or annoying for you?
+10. If you could have one thing from this assistant, what would it be?
