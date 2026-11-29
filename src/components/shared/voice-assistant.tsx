@@ -6,58 +6,46 @@ import { AnswerVisual } from "@/components/shared/answer-visual";
 import { VoiceOrb, type OrbState } from "@/components/shared/voice-orb";
 import { Button } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { browserSpeechSupported, listenBrowser } from "@/lib/speech";
-import { level as voiceLevel, speak, stopSpeaking } from "@/lib/voice-out";
+import { micSupported, startHearing, type Hearing } from "@/lib/hear";
+import { chime, level as voiceLevel, speak, stopSpeaking } from "@/lib/voice-out";
 import { splitWake } from "@/lib/wake";
 import type { AskResult } from "@/types";
 
-/** Microphone loudness, for the orb. */
-async function micLevel(): Promise<{ level: () => number; stop: () => void }> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const ctx = new AudioContext();
-  const an = ctx.createAnalyser();
-  an.fftSize = 512;
-  ctx.createMediaStreamSource(stream).connect(an);
-  const buf = new Uint8Array(an.fftSize);
-  return {
-    level: () => { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) { const x = (v - 128) / 128; s += x * x; } return Math.min(1, Math.sqrt(s / buf.length) * 6); },
-    stop: () => { stream.getTracks().forEach((t) => t.stop()); void ctx.close(); },
-  };
-}
-
 const noopSubscribe = () => () => {};
 const AWAKE_MS = 8000; // after "Tara" alone, how long she waits for the question
-const RESTARTABLE = new Set(["no-speech", "aborted", "network", undefined]);
 
 /**
  * Tara, the theatre assistant. Always listening once on: say "Tara" and ask, or say "Tara", pause, then ask.
- * She answers out loud and shows the answer as pictures (timers, allergy bar, sizes, doses). Saying "Tara" while she talks stops her.
- * Everything else said in the room goes to `onRoom` (the wall display logs it). Without speech support the typed box still works.
+ * The microphone is heard by Whisper on the laptop (any browser). She answers out loud and shows the answer as pictures.
+ * Saying "Tara" while she talks stops her. Everything else said in the room goes to `onRoom` (the wall display logs it).
  */
 export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: string; wall?: boolean; onRoom?: (text: string) => void }) {
   const [state, setStateRaw] = useState<OrbState>("idle");
   const [on, setOn] = useState(false);
   const [heard, setHeard] = useState("");
+  const [hearing, setHearing] = useState(""); // the last thing the mic picked up, so a misheard "Tara" is visible
+  const [talking, setTalking] = useState(false); // someone is speaking right now
   const [answer, setAnswer] = useState<AskResult | null>(null);
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
-  const canListen = useSyncExternalStore(noopSubscribe, browserSpeechSupported, () => false);
+  const canListen = useSyncExternalStore(noopSubscribe, micSupported, () => false);
   const phase = useRef<OrbState>("idle");
   const onRef = useRef(false);
-  const stopRec = useRef<() => void>(() => {});
-  const mic = useRef<{ level: () => number; stop: () => void } | null>(null);
+  const paused = useRef(false); // the user pressed Pause: a click elsewhere must not turn her back on
+  const hear = useRef<Hearing | null>(null);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const req = useRef(0);
-  const session = useRef(0); // each start gets an id, so a stopped listener (React dev mounts twice) can never restart itself
+  const session = useRef(0); // each start gets an id, so a stopped mic (React dev mounts twice) is never kept
   const room = useRef(onRoom);
   useEffect(() => { room.current = onRoom; });
 
   const setState = (s: OrbState) => { phase.current = s; setStateRaw(s); };
   const sleep = () => { clearTimeout(sleepTimer.current); setState("idle"); };
+  const armSleep = () => { clearTimeout(sleepTimer.current); sleepTimer.current = setTimeout(() => { if (phase.current === "listening") sleep(); }, AWAKE_MS); };
   const awaken = () => {
+    if (phase.current !== "listening") chime();
     setState("listening"); setHeard(""); setError("");
-    clearTimeout(sleepTimer.current);
-    sleepTimer.current = setTimeout(() => { if (phase.current === "listening") sleep(); }, AWAKE_MS);
+    armSleep();
   };
 
   async function ask(question: string) {
@@ -77,61 +65,68 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
     if (id === req.current && phase.current !== "listening") sleep();
   }
 
-  function onFinal(t: string) {
+  function onText(t: string) {
+    setHearing(t);
     const w = splitWake(t);
     const ph = phase.current;
-    if (ph === "thinking" || ph === "speaking") { // her own voice comes back through the mic: only her name counts
-      if (w.woke) { req.current++; stopSpeaking(); if (w.question) void ask(w.question); else awaken(); }
+    if (ph === "thinking" || ph === "speaking") { // her own voice can come back through the mic: only her name counts
+      if (w.woke) { req.current++; stopSpeaking(); if (w.question) { chime(); void ask(w.question); } else awaken(); }
       return;
     }
-    if (ph === "listening") { const q = w.woke ? w.question : t; if (q) void ask(q); return; }
-    if (w.woke) { if (w.question) void ask(w.question); else awaken(); }
+    if (ph === "listening") { const q = w.woke ? w.question : t; if (q) void ask(q); else armSleep(); return; }
+    if (w.woke) { if (w.question) { chime(); void ask(w.question); } else awaken(); }
     else room.current?.(t);
   }
-  function onInterim(t: string) {
-    if (phase.current === "idle" && splitWake(t).woke) awaken();
-    if (phase.current === "listening") setHeard(splitWake(t).question || t);
+  function onSpeech(speaking: boolean) {
+    setTalking(speaking);
+    if (speaking && phase.current === "listening") clearTimeout(sleepTimer.current); // don't fall asleep mid-question
   }
 
-  async function start() {
-    if (!canListen || onRef.current) return;
+  async function start(manual = false) {
+    if (manual) paused.current = false;
+    if (!canListen || paused.current) return;
+    if (onRef.current) { if (hear.current?.suspended()) await hear.current.resume().then(() => setError(""), () => {}); return; }
     onRef.current = true; setOn(true); setError("");
     const my = ++session.current;
-    const begin = () => {
+    void fetch("/api/voice/transcribe").catch(() => {}); // start Whisper now, so the first sentence is not slow
+    try {
+      const h = await startHearing({ onText, onSpeech, onError: (m) => setError(m) });
+      if (my !== session.current) return h.stop();
+      hear.current = h;
+      // without a click first, browsers keep audio paused: the next click or key anywhere on the page starts her
+      if (h.suspended()) setError("Click anywhere on the page to turn on Tara.");
+    } catch (e) {
       if (my !== session.current) return;
-      stopRec.current = listenBrowser({
-        onFinal, onInterim,
-        onEnd: (err) => {
-          if (my !== session.current) return;
-          if (onRef.current && RESTARTABLE.has(err)) return void setTimeout(begin, 150); // the browser stops after silence: keep going
-          onRef.current = false; setOn(false); mic.current?.stop(); mic.current = null;
-          if (err) setError(/not-allowed|service-not-allowed/.test(err) ? "Microphone is blocked. Allow it, then tap the orb." : `Microphone: ${err}`);
-        },
-      });
-    };
-    begin();
-    const m = await micLevel().catch(() => null);
-    if (my === session.current) mic.current = m; else m?.stop();
+      onRef.current = false; setOn(false);
+      setError(e instanceof DOMException && e.name === "NotAllowedError" ? "Microphone is blocked. Allow it in the address bar, then tap the orb." : "No microphone found.");
+    }
   }
   function stop() {
-    session.current++; onRef.current = false; setOn(false); stopRec.current(); mic.current?.stop(); mic.current = null;
+    paused.current = true; session.current++; onRef.current = false; setOn(false);
+    hear.current?.stop(); hear.current = null; setTalking(false);
     req.current++; stopSpeaking(); sleep();
   }
 
   useEffect(() => {
-    void start();
-    return () => { session.current++; onRef.current = false; stopRec.current(); mic.current?.stop(); stopSpeaking(); clearTimeout(sleepTimer.current); };
+    const first = setTimeout(() => void start(), 0); // after mount, not inside the effect body
+    const firstTouch = () => void start();
+    document.addEventListener("pointerdown", firstTouch);
+    document.addEventListener("keydown", firstTouch);
+    return () => {
+      clearTimeout(first); document.removeEventListener("pointerdown", firstTouch); document.removeEventListener("keydown", firstTouch);
+      session.current++; onRef.current = false; hear.current?.stop(); hear.current = null; stopSpeaking(); clearTimeout(sleepTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start once per mount
   }, [canListen]);
 
   function tapOrb() {
-    if (!on) return void start();
+    if (!on) return void start(true);
     if (state === "idle") return awaken();
     req.current++; stopSpeaking(); sleep();
   }
 
-  const level = () => (state === "speaking" ? voiceLevel() : state === "thinking" ? 0 : mic.current?.level() ?? 0);
-  const label = !canListen ? "Type a question for Tara" : !on ? "Tap to turn on Tara" : state === "idle" ? "Say “Tara” and ask" : state === "listening" ? "Listening…" : state === "thinking" ? "Thinking…" : "Tara";
+  const level = () => (state === "speaking" ? voiceLevel() : state === "thinking" ? 0 : hear.current?.level() ?? 0);
+  const label = !canListen ? "No microphone here: type a question for Tara" : !on ? "Tap to turn on Tara" : state === "idle" ? "Say “Tara” and ask" : state === "listening" ? "Listening…" : state === "thinking" ? "Thinking…" : "Tara";
   const size = wall ? 240 : 200;
 
   return (
@@ -140,6 +135,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
         <VoiceOrb state={state} getLevel={level} size={size} dim={!on} />
       </button>
       <p role="status" className={`${wall ? "text-3xl" : "text-lg"} font-medium`}>{label}</p>
+      {on && <p className={`-mt-2 max-w-md truncate text-ink-3 ${wall ? "text-lg" : "text-xs"}`} aria-hidden="true">{talking ? "Hearing you…" : hearing ? `Mic heard: “${hearing}”` : "Mic on, waiting for speech"}</p>}
 
       <div className="flex min-h-[3rem] w-full max-w-2xl flex-col items-center gap-3" aria-live="polite">
         {heard && <p className={`${wall ? "text-2xl" : "text-sm"} text-ink-3`}>“{heard}”</p>}
@@ -159,7 +155,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
         <Button type="submit" size={wall ? "lg" : "md"} aria-label="Send question" disabled={state === "thinking"}><Send className="h-5 w-5" aria-hidden="true" /></Button>
       </form>
       {canListen && (
-        <Button variant="ghost" size="sm" onClick={() => (on ? stop() : void start())} aria-pressed={on}>
+        <Button variant="ghost" size="sm" onClick={() => (on ? stop() : void start(true))} aria-pressed={on}>
           {on ? <><MicOff className="h-4 w-4" aria-hidden="true" /> Pause Tara</> : <><Mic className="h-4 w-4" aria-hidden="true" /> Turn on Tara</>}
         </Button>
       )}

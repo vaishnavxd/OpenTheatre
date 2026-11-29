@@ -45,11 +45,3 @@ next-env.d.ts
 
 .next-*/
 
-# local notes, not part of the repo
-AGENTS.md
-CLAUDE.md
-PLAN.md
-BUILD_PHASES.md
-IMPLEMENTATION_REPORT.md
-START-OFFLINE.md
-/docs/

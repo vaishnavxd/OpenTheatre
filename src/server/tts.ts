@@ -1,35 +1,13 @@
 import "server-only";
-import { spawn, type ChildProcess } from "node:child_process";
+import { ensurePython } from "./py-server";
 
 // Human-like voice: a small Python process (scripts/tts/server.py, edge-tts neural voices) started on first use.
 const PORT = Number(process.env.TTS_PORT ?? 8766);
 const base = `http://127.0.0.1:${PORT}`;
-type State = { proc?: ChildProcess; err: string; cache: Map<string, Buffer> };
+type State = { cache: Map<string, Buffer> };
 const g = globalThis as unknown as { __otTts?: State };
-const state = (): State => (g.__otTts ??= { err: "", cache: new Map() });
-
-async function healthy() {
-  try { return (await fetch(`${base}/health`, { signal: AbortSignal.timeout(800) })).ok; } catch { return false; }
-}
-
-async function ensureTts(): Promise<string | undefined> {
-  const t = state();
-  if (await healthy()) return undefined;
-  if (!t.proc || t.proc.exitCode !== null) {
-    t.err = "";
-    const p = spawn(process.env.PYTHON ?? "python", ["scripts/tts/server.py", String(PORT)], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    p.stderr?.on("data", (d) => { t.err = (t.err + d).slice(-500); });
-    p.on("error", () => { t.err = "python was not found"; });
-    t.proc = p;
-  }
-  for (let i = 0; i < 40; i++) {
-    if (await healthy()) return undefined;
-    if (t.proc.exitCode !== null) break;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  if (/No module named 'edge_tts'|ModuleNotFoundError/.test(t.err)) return `The voice package is not installed. Run "pip install -r requirements-python.txt".`;
-  return `The voice process did not start${t.err ? `: ${t.err.trim().split("\n").pop()}` : "."}`;
-}
+const state = (): State => (g.__otTts ??= { cache: new Map() });
+const ensureTts = () => ensurePython("voice", "scripts/tts/server.py", PORT);
 
 /** MP3 of the text in a neural voice. Throws a readable message when it can't (the page then uses the browser voice). */
 export async function speak(text: string, voice?: string): Promise<Buffer> {

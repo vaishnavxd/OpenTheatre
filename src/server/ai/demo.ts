@@ -6,6 +6,8 @@ import type { Listened } from "./listen";
 const ids = (record: string, prefix: string) => record.split("\n").filter((l) => l.startsWith(`[${prefix}`));
 const idOf = (line: string) => line.slice(1, line.indexOf("]"));
 const textOf = (line: string) => line.slice(line.indexOf("]") + 2);
+// "08:03 medication: TXA 1 g IV (confirmed by X)" → "TXA 1 g IV"
+const what = (line: string) => textOf(line).replace(/^\d{2}:\d{2} [a-z ]+: /, "").replace(/ \(confirmed by [^)]*\)$/, "");
 const NOT_FOUND = { found: false, answer: "Not in the record.", spoken: "That is not in the record.", sourceIds: [] as string[] };
 
 export function demoAsk(record: string, question: string) {
@@ -17,22 +19,36 @@ export function demoAsk(record: string, question: string) {
     return { found: true, answer, spoken: answer.replace(/\bIV\b/g, "I V"), sourceIds: lines.map(idOf) };
   }
   if (/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) {
-    const lines = ids(record, "plan:implant");
+    const all = ids(record, "plan:implant");
+    const named = all.filter((l) => q.includes(idOf(l).split(":")[2])); // "which tibial size" → only the tibial line
+    const lines = named.length ? named : all;
     if (lines.length) { const a = lines.map((l) => textOf(l).replace(/^Planned /, "")).join("; ") + "."; return { found: true, answer: a, spoken: a, sourceIds: lines.map(idOf) }; }
   }
   if (/tourniquet/.test(q)) {
     const line = ids(record, "timer:tourniquet")[0];
     if (line) {
       const m = textOf(line).match(/(running for|after) (\d+) min/);
-      const a = m ? `${m[2]} minutes. ${textOf(line)}.` : textOf(line);
+      const a = m ? `${m[2]} minutes. ${textOf(line).replace(/^tourniquet timer started/, "Started at").replace(/, running for \d+ min$/, "")}.` : textOf(line);
       return { found: true, answer: a, spoken: m ? `${m[2]} minutes.` : a, sourceIds: [idOf(line)] };
     }
     return NOT_FOUND;
   }
+  if (/\bstep\b|where are we|what stage|which stage/.test(q)) {
+    const line = ids(record, "step")[0];
+    if (line) { const a = textOf(line) + "."; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
+  }
+  if (/time ?out|sign ?out/.test(q)) {
+    const line = ids(record, `checklist:${/sign ?out/.test(q) ? "sign_out" : "time_out"}`)[0];
+    if (line) { const a = `Yes. ${textOf(line)}.`; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
+  }
+  if (/antibiotic/.test(q)) {
+    const line = ids(record, "event:").reverse().find((l) => normaliseDrug(what(l))?.prophylaxis);
+    if (line) { const t = line.match(/\] (\d{2}:\d{2})/)![1]; return { found: true, answer: `Yes, at ${t}. ${what(line)}.`, spoken: `Yes, at ${t}.`, sourceIds: [idOf(line)] }; }
+  }
   const drug = normaliseDrug(q);
   if (drug && /when|what time|given|started|gave/.test(q)) {
     const line = ids(record, "event:").reverse().find((l) => new RegExp(drug.name, "i").test(l));
-    if (line) { const t = line.match(/\] (\d{2}:\d{2})/)![1]; return { found: true, answer: `At ${t}. ${textOf(line)}.`, spoken: `At ${t}.`, sourceIds: [idOf(line)] }; }
+    if (line) { const t = line.match(/\] (\d{2}:\d{2})/)![1]; return { found: true, answer: `At ${t}. ${what(line)}.`, spoken: `At ${t}.`, sourceIds: [idOf(line)] }; }
   }
   return NOT_FOUND;
 }

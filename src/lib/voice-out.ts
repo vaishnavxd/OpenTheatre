@@ -77,3 +77,21 @@ export async function speak(text: string, hooks: { onStart?: (voice: "neural" | 
     return "browser";
   }
 }
+
+/** A short soft two-note sound: "I heard my name". */
+export function chime() {
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === "suspended") void ctx.resume();
+    const t = ctx.currentTime;
+    [880, 1320].forEach((f, i) => {
+      const o = ctx!.createOscillator(), g = ctx!.createGain();
+      o.frequency.value = f; o.type = "sine";
+      g.gain.setValueAtTime(0, t + i * 0.09);
+      g.gain.linearRampToValueAtTime(0.12, t + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.25);
+      o.connect(g).connect(ctx!.destination);
+      o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.3);
+    });
+  } catch { /* no audio: the orb still changes */ }
+}

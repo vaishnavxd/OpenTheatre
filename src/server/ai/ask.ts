@@ -28,8 +28,13 @@ Rules:
 export async function ask(caseId: string, question: string): Promise<AskResult> {
   const t0 = Date.now();
   const { text, sources } = buildRecord(db(), caseId);
-  const out = aiMode() === "demo"
-    ? demoAsk(text, question)
+  // Common questions (allergies, tourniquet, planned sizes, step, antibiotic) are answered by rules in milliseconds;
+  // the AI (about 7 s) only handles the rest. "Was the femoral placed?" is not a plan question, so it goes to the AI.
+  const quick = demoAsk(text, question);
+  const q = question.toLowerCase();
+  const quickOk = quick.found && !(/implant|femoral|tibial|insert|component/.test(q) && !/plan|size/.test(q));
+  const out = aiMode() === "demo" || quickOk
+    ? quick
     : await structured({
         kind: "ask", caseId, schema: AskOut, system: SYSTEM, effort: "low",
         content: [{ type: "text", text: `CASE RECORD\n${text}` }, { type: "text", text: `QUESTION: ${question}` }],

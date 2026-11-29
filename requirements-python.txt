@@ -1,2 +1,6 @@
 opencv-python>=4.8
 edge-tts>=6.1
+faster-whisper>=1.1
+# optional, NVIDIA GPU only: makes hearing about 5x faster
+# nvidia-cublas-cu12
+# nvidia-cudnn-cu12==9.*
