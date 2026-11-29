@@ -550,4 +550,4 @@ Good candidates, chosen by the research team based on interviews:
 | **Speech-to-text** | Turning spoken words into written text |
 | **AI model / LLM** | The AI that understands language and writes answers (here, Claude) |
 | **Demo mode without AI** | A version of the app that works with pre-written answers, for when AI is unavailable or usage limits are hit |
-| **Simulation mode** | Replays a scripted surgery at high speed, so the demo always works |
+| **Simulation mode** | Replays a scripted surgery at high speed, so the demo always works |.
