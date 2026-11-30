@@ -62,7 +62,6 @@ export default function DocumentationEditorPage() {
     caseById,
     patientById,
     noteForCase,
-    ensureNote,
     updateNoteSection,
     setNoteStatus,
     resolveNoteFlag,
@@ -94,6 +93,22 @@ export default function DocumentationEditorPage() {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
+  // Draft the whole note from the confirmed record, then show anything the fact check could not match.
+  const handleDraft = async () => {
+    setDrafting(true);
+    try {
+      const r = await api<{ note: { checkFlags?: unknown[] } }>("/api/ai/note", { body: { caseId } });
+      await refresh();
+      setDrafts({});
+      const n = r.note.checkFlags?.length ?? 0;
+      toast({ title: "Draft written from the record", description: n ? `${n} item(s) need checking against the timeline.` : "Every time, dose and size matches the record.", tone: n ? "info" : "success" });
+    } catch (e) {
+      toast({ title: "Couldn't draft the note", description: e instanceof Error ? e.message : "Try again", tone: "error" });
+    } finally {
+      setDrafting(false);
+    }
+  };
+
   if (!surgicalCase) {
     return (
       <div className="mx-auto mt-12 max-w-lg rounded-xl bg-surface border border-line p-8 text-center">
@@ -112,11 +127,11 @@ export default function DocumentationEditorPage() {
       <div className="mx-auto mt-12 max-w-lg rounded-xl bg-surface border border-line p-8 text-center">
         <EmptyState
           icon={<RxReader className="h-8 w-8 text-accent" />}
-          title="Operative Note Not Initialized"
-          description={`Initialize the standard 11-section operative note for ${surgicalCase.procedure}.`}
+          title="No note yet"
+          description={`Tara drafts the operation note for this ${surgicalCase.procedure.toLowerCase()} from the confirmed record, then checks every time, dose and size against it. You review each section before signing.`}
           action={
-            <Button size="md" variant="primary" onClick={() => ensureNote(surgicalCase.id)}>
-              <RxReader className="mr-1.5" /> Initialize Operative Note
+            <Button size="md" variant="primary" disabled={drafting} onClick={handleDraft}>
+              <RxReader className="mr-1.5" /> {drafting ? "Writing the draft…" : "Draft the note"}
             </Button>
           }
         />
@@ -158,8 +173,8 @@ export default function DocumentationEditorPage() {
   const handleManualSave = () => {
     setSavedAt(nowIso());
     toast({
-      title: "Draft Saved",
-      description: "Operative note changes persisted to demo storage.",
+      title: "Saved",
+      description: "Your changes to the note are saved.",
       tone: "success",
     });
   };
@@ -169,22 +184,6 @@ export default function DocumentationEditorPage() {
     setTimeout(() => {
       window.print();
     }, 150);
-  };
-
-  // Draft the whole note from the confirmed record, then show anything the fact check could not match.
-  const handleDraft = async () => {
-    setDrafting(true);
-    try {
-      const r = await api<{ note: { checkFlags?: unknown[] } }>("/api/ai/note", { body: { caseId } });
-      await refresh();
-      setDrafts({});
-      const n = r.note.checkFlags?.length ?? 0;
-      toast({ title: "Draft written from the record", description: n ? `${n} item(s) need checking against the timeline.` : "Every time, dose and size matches the record.", tone: n ? "info" : "success" });
-    } catch (e) {
-      toast({ title: "Couldn't draft the note", description: e instanceof Error ? e.message : "Try again", tone: "error" });
-    } finally {
-      setDrafting(false);
-    }
   };
 
   const trySetStatus = async (status: "draft" | "in_review" | "approved") => {

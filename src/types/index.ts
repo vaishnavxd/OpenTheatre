@@ -349,6 +349,8 @@ export interface EventPayload {
   timer?: { kind: TimerKind; action: "start" | "stop" };
   step?: string;
   deviationReason?: string;
+  /** tray camera ID of an instrument, e.g. "I-03" */
+  instrument?: string;
 }
 export type TimerKind = "anaesthesia" | "incision" | "tourniquet";
 export interface CaseTimer {
@@ -366,7 +368,7 @@ export interface ClockState {
 export type AlertSeverity = "info" | "warning" | "critical";
 export type AlertRule =
   | "allergy" | "drug_unknown" | "dose_range" | "plan_drug" | "plan_implant" | "implant_expiry"
-  | "antibiotic_timing" | "antibiotic_redose" | "tourniquet_time" | "readiness";
+  | "antibiotic_timing" | "antibiotic_redose" | "tourniquet_time" | "readiness" | "instrument_count" | "instrument_order" | "instrument_layout";
 export interface Alert {
   id: string;
   caseId: string;
@@ -382,6 +384,30 @@ export interface Alert {
   ackReason?: string;
   createdAt: string;
   dedupeKey?: string;
+}
+/** One instrument the tray camera tracks; `id` is its marker number (shown as I-01). */
+export interface TrayItem {
+  id: number; name: string; onTray: boolean; since: string; uses: number; missed: number;
+  /** where its tag was at the count in, and where the camera sees it now (picture pixels) */
+  home?: [number, number]; at?: [number, number];
+  /** false while it is moving (a hand is carrying it): not judged as out of place until it settles */
+  still?: boolean;
+}
+/** Instrument tracking for a case: counted in before surgery, watched during it, counted out after. */
+export interface Tray {
+  caseId: string;
+  countInAt: string;
+  countInBy: string;
+  items: TrayItem[];
+  /** first use of each instrument, in order */
+  order: { id: number; name: string; at: string }[];
+  /** every time an instrument left the tray or came back (latest 500) */
+  log?: { id: number; action: "taken" | "returned"; at: string }[];
+  countOutAt?: string;
+  countOutBy?: string;
+  missing?: number[];
+  /** back on the tray at the count out, but not where it was at the count in */
+  misplaced?: number[];
 }
 export interface WhoChecklist {
   caseId: string;
@@ -413,6 +439,7 @@ export interface AppState {
   alerts: Alert[];
   timers: CaseTimer[];
   checklists: WhoChecklist[];
+  trays: Tray[];
   notes: OperativeNote[];
   notifications: AppNotification[];
   aiMode: "live" | "demo";

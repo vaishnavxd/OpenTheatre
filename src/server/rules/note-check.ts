@@ -16,7 +16,7 @@ export function tokensOf(text: string): Token[] {
   for (const m of text.matchAll(/\b(\d+)\s?mm\b/gi)) push("mm", m[1], m[0]);
   for (const m of text.matchAll(/\b(\d+)\s?mmhg\b/gi)) push("mmhg", m[1], m[0]);
   for (const m of text.matchAll(/\b(\d+)\s?(?:min|mins|minutes)\b/gi)) push("min", m[1], m[0]);
-  for (const m of text.matchAll(/\blot\s?([a-z0-9-]+)\b/gi)) push("lot", m[1].toLowerCase(), m[0]);
+  for (const m of text.matchAll(/\blot\s?([a-z0-9-]*\d[a-z0-9-]*)\b/gi)) push("lot", m[1].toLowerCase(), m[0]); // a lot number has a digit: "Lot numbers" is not one
   return out;
 }
 

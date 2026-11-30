@@ -18,7 +18,7 @@ export function demoAsk(record: string, question: string) {
     const answer = named.length ? `Yes. ${named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ")}.` : "No known allergies.";
     return { found: true, answer, spoken: answer.replace(/\bIV\b/g, "I V"), sourceIds: lines.map(idOf) };
   }
-  if (/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) {
+  if ((/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) && !/guide|tray|instrument/.test(q)) { // "femoral guide" is an instrument, not the implant
     const all = ids(record, "plan:implant");
     const named = all.filter((l) => q.includes(idOf(l).split(":")[2])); // "which tibial size" → only the tibial line
     const lines = named.length ? named : all;
@@ -28,8 +28,8 @@ export function demoAsk(record: string, question: string) {
     const line = ids(record, "timer:tourniquet")[0];
     if (line) {
       const m = textOf(line).match(/(running for|after) (\d+) min/);
-      const a = m ? `${m[2]} minutes. ${textOf(line).replace(/^tourniquet timer started/, "Started at").replace(/, running for \d+ min$/, "")}.` : textOf(line);
-      return { found: true, answer: a, spoken: m ? `${m[2]} minutes.` : a, sourceIds: [idOf(line)] };
+      const a = m ? `${m[2]} minute${m[2] === "1" ? "" : "s"}. ${textOf(line).replace(/^tourniquet timer started/, "Started at").replace(/, running for \d+ min$/, "")}.` : textOf(line);
+      return { found: true, answer: a, spoken: m ? `${m[2]} minute${m[2] === "1" ? "" : "s"}.` : a, sourceIds: [idOf(line)] };
     }
     return NOT_FOUND;
   }
@@ -40,6 +40,16 @@ export function demoAsk(record: string, question: string) {
   if (/time ?out|sign ?out/.test(q)) {
     const line = ids(record, `checklist:${/sign ?out/.test(q) ? "sign_out" : "time_out"}`)[0];
     if (line) { const a = `Yes. ${textOf(line)}.`; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
+  }
+  if (/arrangement|layout|out of place|in place|instrument|equipment|\bkit\b|tray|\bcount\b|\btools?\b|scalpel|forceps|retractor|\bsaw\b|guide|cement gun|needle holder/.test(q)) {
+    // a named instrument gets its own line: the line whose name shares the most words with the question ("retractor", "femoral guide")
+    const scored = ids(record, "tray:").map((l) => [l, textOf(l).split(" (")[0].toLowerCase().split(/[\s-]+/).filter((w) => w.length > 2 && q.includes(w)).length] as const);
+    const best = Math.max(0, ...scored.map(([, n]) => n));
+    const top = scored.filter(([, n]) => n === best);
+    const one = best > 0 && top.length === 1 ? top[0][0] : undefined;
+    const line = one ?? ids(record, "tray]")[0] ?? ids(record, "tray")[0];
+    if (one) { const a = textOf(one); return { found: true, answer: a, spoken: a.replace(/\s*\(I-0\d\)/, ""), sourceIds: [idOf(one)] }; }
+    if (line) { const a = textOf(line); return { found: true, answer: a, spoken: a.split(". ").slice(1, 3).join(". ") + ".", sourceIds: [idOf(line)] }; }
   }
   if (/antibiotic/.test(q)) {
     const line = ids(record, "event:").reverse().find((l) => normaliseDrug(what(l))?.prophylaxis);

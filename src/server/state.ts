@@ -22,6 +22,7 @@ export function buildState(): AppState {
     alerts,
     timers: repo.timers(d),
     checklists: repo.checklists(d),
+    trays: repo.trays(d),
     notes: repo.notes(d),
     notifications: repo.notifications(d),
     aiMode: aiMode(),

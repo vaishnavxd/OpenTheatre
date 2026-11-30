@@ -1,15 +1,20 @@
 "use client";
 
 // Wall display for a TV or projector (design size 1920x1080, read from 3 metres). Everything here is live data.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Check, WifiOff } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
 import { AlertBanner } from "@/components/shared/alert-banner";
+import { CameraPanel } from "@/components/shared/camera-panel";
+import { InstrumentTray } from "@/components/shared/instrument-tray";
+import { TrayCamera } from "@/components/shared/tray-camera";
+import { useOverride } from "@/components/shared/use-override";
 import { VoiceAssistant } from "@/components/shared/voice-assistant";
 import { WhoChecklistDialog } from "@/components/shared/who-checklist";
 import { Button, ButtonLink, Dialog } from "@/components/ui";
 import { api } from "@/lib/api";
+import { speak } from "@/lib/voice-out";
 import { elapsed } from "@/lib/use-clock";
 import { useAppData, useDemoNow } from "@/lib/store";
 import { ageFromDob, formatTime } from "@/lib/utils";
@@ -30,6 +35,17 @@ export default function WallDisplay() {
   const [said, setSaid] = useState<Said | null>(null);
   const [who, setWho] = useState<"time_out" | "sign_out" | null>(null);
   const [ending, setEnding] = useState(false);
+  const { guard, dialog } = useOverride();
+  // Tara says new instrument alerts out loud (missing, out of place, out of order), so nobody has to be looking at the screen.
+  const announced = useRef<Set<string> | null>(null);
+  const caseAlerts = alertsForCase(caseId);
+  useEffect(() => {
+    const open = caseAlerts.filter((a) => a.status === "open" && a.rule.startsWith("instrument"));
+    if (!announced.current) { announced.current = new Set(open.map((a) => a.id)); return; } // not the ones already there when the page opened
+    const fresh = open.filter((a) => !announced.current!.has(a.id));
+    fresh.forEach((a) => announced.current!.add(a.id));
+    if (fresh.length) void speak(`Attention. ${fresh.map((a) => a.title.replace(/\s*\(I-\d+\)/g, "")).join(". ")}.`);
+  }, [caseAlerts]);
   const c = caseById(caseId);
   const patient = c && patientById(c.patientId);
   // everything said in the room that is not for Tara: suggested to the nurse as a record entry
@@ -166,9 +182,24 @@ export default function WallDisplay() {
           </ul>
         </section>
       </div>
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-12" aria-label="Cameras">
+        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-5">
+          <h2 className="mb-3 text-2xl text-ink-2">Camera 1 · Surgical field</h2>
+          <CameraPanel cam="field" />
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-7">
+          <h2 className="mb-3 text-2xl text-ink-2">Camera 2 · Instrument tray</h2>
+          <TrayCamera caseId={caseId} wall />
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-12">
+          <h2 className="mb-3 text-2xl text-ink-2">Instruments</h2>
+          <InstrumentTray caseId={caseId} wall />
+        </div>
+      </section>
+      {dialog}
       <Dialog open={ending} onClose={() => setEnding(false)} title="End this case?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Keep going</Button><Button variant="danger" onClick={async () => { setEnding(false); await endSession(caseId); }}>End case</Button></>}>
-        <p className="text-sm text-ink-2">The timers stop and the room goes to cleaning. The record stays open for the note.</p>
+        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Keep going</Button><Button variant="danger" onClick={async () => { setEnding(false); await guard((reason) => endSession(caseId, reason ? { reason } : undefined), "The instrument count is not complete", "End case anyway"); }}>End case</Button></>}>
+        <p className="text-sm text-ink-2">The timers stop and the room goes to cleaning. The record stays open for the note. Count the instruments out first.</p>
       </Dialog>
       {who && <WhoChecklistDialog caseId={caseId} kind={who} open onClose={() => setWho(null)} large />}
     </div>

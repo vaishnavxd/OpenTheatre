@@ -1,6 +1,6 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
-import type { Alert, AppNotification, CaseTimer, OperativeNote, OrRoom, Patient, SurgicalCase, SurgicalEvent, TimerKind, WhoChecklist } from "@/types";
+import type { Alert, AppNotification, CaseTimer, OperativeNote, OrRoom, Patient, SurgicalCase, SurgicalEvent, TimerKind, Tray, WhoChecklist } from "@/types";
 
 type Row = { data: string };
 const parse = <T>(r: Row) => JSON.parse(r.data) as T;
@@ -63,6 +63,14 @@ export const getChecklist = (d: DatabaseSync, caseId: string, kind: string) => {
 };
 export const saveChecklist = (d: DatabaseSync, c: WhoChecklist) =>
   d.prepare("INSERT INTO checklists (case_id,kind,data) VALUES (?,?,?) ON CONFLICT(case_id,kind) DO UPDATE SET data=excluded.data").run(c.caseId, c.kind, JSON.stringify(c));
+
+export const trays = (d: DatabaseSync) => (d.prepare("SELECT data FROM trays").all() as Row[]).map((r) => parse<Tray>(r));
+export const getTray = (d: DatabaseSync, caseId: string) => {
+  const r = d.prepare("SELECT data FROM trays WHERE case_id=?").get(caseId) as Row | undefined;
+  return r ? parse<Tray>(r) : undefined;
+};
+export const saveTray = (d: DatabaseSync, t: Tray) =>
+  d.prepare("INSERT INTO trays (case_id,data) VALUES (?,?) ON CONFLICT(case_id) DO UPDATE SET data=excluded.data").run(t.caseId, JSON.stringify(t));
 
 export const notes = (d: DatabaseSync) => list<OperativeNote>(d, "notes");
 export const getNote = (d: DatabaseSync, id: string) => one<OperativeNote>(d, "notes", id);

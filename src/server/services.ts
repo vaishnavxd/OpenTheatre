@@ -18,6 +18,8 @@ import { QUESTIONS } from "./who";
 import { warmUp } from "./ai/engine";
 import { buildRecord } from "./ai/record";
 import { allowedFacts, checkNote } from "./rules/note-check";
+import { countIn, countOut, label, observe, tag, type Layout } from "./rules/instruments";
+import { cameraBase, ensureCamera } from "./camera";
 
 /** Run a write in one transaction, bump the revision, then tell every open screen. */
 function write<T extends object>(entities: string[], fn: (d: DatabaseSync) => T & { caseId?: string }): T & { rev: number } {
@@ -122,6 +124,14 @@ export function setSession(actor: Actor, caseId: string, action: "start" | "end"
       systemEvent(d, caseId, "Case started" + (override ? ` (override: ${override.reason})` : ""), "milestone", now, actor);
     } else {
       if (before.status !== "in_progress") throw new HttpError(409, "conflict", "Case is not in progress");
+      const t = repo.getTray(d, caseId); // instruments counted in must all be counted back out before the case ends
+      if (t && (!t.countOutAt || t.missing?.length || t.misplaced?.length) && !override?.reason)
+        throw new HttpError(422, "rule_blocked", "Instrument count", {
+          reasons: !t.countOutAt ? ["Instruments were counted in but not counted out."] : [
+            ...(t.missing?.length ? [`Not back on the tray: ${t.missing.map(label).join(", ")}`] : []),
+            ...(t.misplaced?.length ? [`Out of place on the tray: ${t.misplaced.map(label).join(", ")}`] : []),
+          ],
+        });
       c = { ...before, status: "completed", endedAt: now };
       const room = repo.rooms(d).find((r) => r.currentCaseId === caseId);
       if (room) repo.saveRoom(d, { ...room, status: "cleaning", currentCaseId: undefined });
@@ -337,11 +347,120 @@ export function tickRules() {
   if (out) publish({ rev: out, entities: ["alerts"] });
 }
 // The interval calls through a global pointer so a dev hot reload swaps in the new code instead of keeping the old closure.
-const gt = globalThis as unknown as { __otTicker?: ReturnType<typeof setInterval>; __otTick?: () => void };
+const gt = globalThis as unknown as { __otTicker?: ReturnType<typeof setInterval>; __otTick?: () => void; __otTrayTicker?: ReturnType<typeof setInterval>; __otTrayTick?: () => Promise<void> };
 export function ensureTicker() {
   warmUp();
   gt.__otTick = tickRules;
   if (!gt.__otTicker) gt.__otTicker = setInterval(() => { try { gt.__otTick?.(); } catch (e) { console.error("ticker", e); } }, 5000);
+  gt.__otTrayTick = tickTray;
+  if (!gt.__otTrayTicker) gt.__otTrayTicker = setInterval(() => { gt.__otTrayTick?.().catch((e) => console.error("tray", e)); }, 1000);
+}
+
+// ---------- instrument tray (camera 2) ----------
+const TRAY_CAMERA: Actor = { name: "Tray camera", role: "circulating_nurse" };
+/** Three looks about a second apart: a hand passing over the tray hides a marker for a moment, not for a second. */
+async function trayVisible(): Promise<{ visible: number[]; layout: Layout }> {
+  const err = await ensureCamera();
+  if (err) throw new HttpError(503, "camera_unavailable", err);
+  const seen = new Set<number>();
+  const layout: Layout = {};
+  for (let k = 0; k < 3; k++) {
+    if (k) await new Promise((r) => setTimeout(r, 450));
+    const r = await fetch(`${cameraBase}/tray/stats`, { signal: AbortSignal.timeout(2000) });
+    const j = (await r.json()) as { visible: number[]; layout?: Layout };
+    for (const id of j.visible) seen.add(id);
+    Object.assign(layout, j.layout ?? {});
+  }
+  return { visible: [...seen].sort((x, y) => x - y), layout };
+}
+
+/** Count in (before surgery) or count out (after): what the tray camera sees right now. */
+export async function trayAction(actor: Actor, caseId: string, action: "count_in" | "count_out") {
+  const { visible, layout } = await trayVisible();
+  return write(["trays", "events", "alerts"], (d) => {
+    if (!repo.getCase(d, caseId)) notFound("Case", caseId);
+    const now = iso(d);
+    if (action === "count_in") {
+      if (!visible.length) throw new HttpError(409, "conflict", "The tray camera sees no instruments");
+      const tray = countIn(caseId, visible, now, actor.name, layout);
+      repo.saveTray(d, tray);
+      systemEvent(d, caseId, `Instrument count in: ${visible.length} on the tray (${visible.map(tag).join(", ")}), arrangement recorded`, "milestone", now, actor);
+      audit(d, actor, "tray.count_in", "case", caseId, undefined, tray);
+      return { tray, missing: [] as number[], misplaced: [] as number[], caseId };
+    }
+    const before = repo.getTray(d, caseId);
+    if (!before) throw new HttpError(409, "conflict", "Count the instruments in first");
+    const { tray, missing, misplaced } = countOut(before, visible, now, actor.name, layout);
+    repo.saveTray(d, tray);
+    const n = tray.items.length;
+    for (const a of repo.caseAlerts(d, caseId)) if (a.rule === "instrument_layout" && a.status === "open" && !misplaced.length) repo.saveAlert(d, { ...a, status: "resolved" });
+    if (misplaced.length) {
+      raise(d, caseId, [{
+        rule: "instrument_layout", severity: "warning", needsReason: true, dedupeKey: `layout:${caseId}:${misplaced.join(",")}`,
+        title: `Tray arrangement differs from the count in: ${misplaced.map(label).join(", ")}`,
+        detail: `${misplaced.length === 1 ? "This instrument is" : "These instruments are"} on the tray but not where ${misplaced.length === 1 ? "it was" : "they were"} at the count in. Put ${misplaced.length === 1 ? "it" : "them"} back in place and count out again, so the next count is reliable.`,
+      }]);
+      systemEvent(d, caseId, `Tray arrangement differs from the count in: ${misplaced.map(label).join(", ")} out of place`, "deviation", now, actor);
+    }
+    if (missing.length) {
+      raise(d, caseId, [{
+        rule: "instrument_count", severity: "critical", needsReason: true, dedupeKey: `count:${caseId}:${missing.join(",")}`,
+        title: `Instrument not back on the tray: ${missing.map(label).join(", ")}`,
+        detail: `${n - missing.length} of ${n} instruments are on the tray. Find the missing one before closing: it may still be in the patient.`,
+      }]);
+      systemEvent(d, caseId, `Instrument count out: ${n - missing.length} of ${n}. Missing: ${missing.map(label).join(", ")}`, "unexpected", now, actor);
+    } else {
+      for (const a of repo.caseAlerts(d, caseId)) if (a.rule === "instrument_count" && a.status === "open") repo.saveAlert(d, { ...a, status: "resolved" });
+      systemEvent(d, caseId, `Instrument count correct: ${n} of ${n} on the tray`, "milestone", now, actor);
+    }
+    audit(d, actor, "tray.count_out", "case", caseId, undefined, tray);
+    return { tray, missing, misplaced, caseId };
+  });
+}
+
+/** Once a second while a counted-in case runs (until it ends): what left the tray, what came back, and the order of first use. */
+let trayBusy = false;
+export async function tickTray() {
+  const d = db();
+  const running = repo.cases(d).filter((c) => c.status === "in_progress");
+  if (!running.length || trayBusy) return;
+  trayBusy = true;
+  try {
+    if (await ensureCamera()) return; // camera not available: try again next second
+    const r = await fetch(`${cameraBase}/tray/stats`, { signal: AbortSignal.timeout(1500) }).catch(() => null);
+    if (!r?.ok) return;
+    const { visible, layout = {} } = (await r.json()) as { visible: number[]; layout?: Layout };
+    // The tray camera follows one case: the most recently started one. If it has no count yet, the camera counts the
+    // tray in by itself, so tracking is always saved. Other running cases keep their record but stop getting updates.
+    // shortcut: one tray camera for the whole prototype; a real theatre suite needs one camera per room, matched by room.
+    const active = [...running].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))[0];
+    const fresh = repo.getTray(d, active.id) ? undefined : active;
+    if (fresh && visible.length) {
+      const rev = tx(() => {
+        const now = iso(d);
+        repo.saveTray(d, countIn(fresh.id, visible, now, TRAY_CAMERA.name, layout));
+        systemEvent(d, fresh.id, `Instrument count in by the tray camera: ${visible.length} on the tray (${visible.map(tag).join(", ")})`, "milestone", now, TRAY_CAMERA);
+        return bumpRev(d);
+      });
+      publish({ rev, entities: ["trays", "events"], caseId: fresh.id });
+    }
+    const live = repo.trays(d).filter((t) => t.caseId === active.id); // after a count out too, so a found instrument shows up
+    for (const { caseId } of live) {
+      const rev = tx(() => {
+        const { tray, taken, returned, outOfOrder } = observe(repo.getTray(d, caseId)!, visible, iso(d), layout);
+        repo.saveTray(d, tray);
+        if (!taken.length && !returned.length) return 0;
+        for (const i of taken) if (i.uses === 1) systemEvent(d, caseId, `${label(i.id)} first used`, "instrument_usage", iso(d), TRAY_CAMERA, { instrument: tag(i.id) });
+        if (outOfOrder) raise(d, caseId, [{
+          rule: "instrument_order", severity: "warning", needsReason: false, dedupeKey: `order:${caseId}:${outOfOrder.used.id}`,
+          title: `${outOfOrder.used.name} used before ${outOfOrder.skipped.map((s) => s.name).join(", ")}`,
+          detail: `The planned order uses ${outOfOrder.skipped.map((s) => label(s.id)).join(", ")} first. Check this is intended.`,
+        }]);
+        return bumpRev(d);
+      });
+      if (rev) publish({ rev, entities: ["trays", "events", "alerts"], caseId });
+    }
+  } finally { trayBusy = false; }
 }
 
 // ---------- notes ----------

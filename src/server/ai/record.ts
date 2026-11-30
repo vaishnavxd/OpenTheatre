@@ -3,7 +3,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AiSource } from "@/types";
 import { demoNow } from "../db";
 import * as repo from "../repo";
+import { label, misplaced, tag, usage } from "../rules/instruments";
 
+const hms = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const hhmm = (iso: string | Date) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const mins = (from: string, to: Date) => Math.max(0, Math.round((to.getTime() - new Date(from).getTime()) / 60000));
 
@@ -47,6 +49,22 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
   for (const w of repo.checklists(d).filter((x) => x.caseId === caseId && x.completedAt))
     add(`checklist:${w.kind}`, "checklist", w.kind === "time_out" ? "Time out" : "Sign out", `${w.kind === "time_out" ? "Time out" : "Sign out"} completed ${hhmm(w.completedAt!)} by ${w.completedBy}`);
   const tick = c.checklist.filter((i) => i.completed);
+  const tray = repo.getTray(d, caseId);
+  if (tray) {
+    const out = tray.items.filter((i) => !i.onTray);
+    add("tray", "checklist", "Instrument tray", `Instruments counted in at ${hhmm(tray.countInAt)}: ${tray.items.length}. On the tray now: ${tray.items.length - out.length} of ${tray.items.length}.`
+      + ` In use: ${out.map((i) => `${label(i.id)} since ${hhmm(i.since)}`).join("; ") || "none"}.`
+      + ` First used, in order: ${tray.order.map((o) => `${label(o.id)} ${hhmm(o.at)}`).join("; ") || "none yet"}.`
+      + (tray.countOutAt ? ` Counted out at ${hhmm(tray.countOutAt)}: ${tray.missing?.length ? `missing ${tray.missing.map(label).join(", ")}` : "all present"}.` : " Not counted out yet.")
+      + ` Arrangement compared with the count in: ${misplaced(tray).length ? `out of place: ${misplaced(tray).map(label).join(", ")}` : "everything on the tray is where it was"}.`);
+    for (const i of tray.items) { // one line per instrument, from the saved tracking history
+      const u = usage(tray, i.id, now);
+      const last = u.uses.slice(-3).map(([a, b]) => `${hms(a)} to ${b ? hms(b) : "now"}`).join(", ");
+      const away = u.seconds >= 60 ? `${Math.floor(u.seconds / 60)} min ${u.seconds % 60} s` : `${u.seconds} s`;
+      add(`tray:${tag(i.id)}`, "checklist", label(i.id), `${label(i.id)}: ${i.onTray ? `on the tray since ${hms(i.since)}` : `in use, off the tray since ${hms(i.since)}`}. `
+        + (u.times ? `Taken from the tray ${u.times} time${u.times > 1 ? "s" : ""}, ${away} in use in total (latest: ${last}).` : "Not used yet."));
+    }
+  }
   if (c.checklist.length) add("prep", "checklist", "Pre-op checklist", `Pre-op checklist: ${tick.length} of ${c.checklist.length} done. Not done: ${c.checklist.filter((i) => !i.completed).map((i) => i.label).join("; ") || "none"}`);
   return { text: lines.join("\n"), sources };
 }

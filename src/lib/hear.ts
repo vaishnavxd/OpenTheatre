@@ -35,6 +35,9 @@ export async function startHearing(o: {
 }): Promise<Hearing> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   const ctx = new AudioContext();
+  // Browsers allow audio without a click once the page is using the microphone, but the context can start
+  // "suspended" for a moment: ask it to run and give it a second.
+  if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   const src = ctx.createMediaStreamSource(stream);
   // shortcut: ScriptProcessor is deprecated but works in every browser without a separate worklet file; move to AudioWorklet if it is ever removed.
   const proc = ctx.createScriptProcessor(2048, 1, 1);

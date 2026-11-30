@@ -98,3 +98,67 @@ test("wake word: Tara and close mishearings, question after it", () => {
   assert.equal(splitWake("start the tourniquet").woke, false);
   assert.equal(splitWake("the guitar is loud").woke, false);
 });
+
+import { countIn, countOut, observe } from "./instruments.ts";
+test("instrument tray: count in, taken after 2 missed looks, out-of-order first use, count out finds missing", () => {
+  const t = countIn("C1", [1, 2, 3, 4, 5, 6], "t0", "Nurse");
+  assert.equal(t.items.length, 6);
+  let r = observe(t, [2, 3, 4, 5, 6], "t1"); // scalpel gone once: not yet taken
+  assert.equal(r.taken.length, 0);
+  r = observe(r.tray, [2, 3, 4, 5, 6], "t2");
+  assert.deepEqual(r.taken.map((i) => i.id), [1]);
+  assert.equal(r.outOfOrder, undefined);
+  r = observe(r.tray, [1, 2, 3, 4, 5], "t3"); // scalpel back, tibial guide (6) gone
+  assert.deepEqual(r.returned.map((i) => i.id), [1]);
+  r = observe(r.tray, [1, 2, 3, 4, 5], "t4");
+  assert.deepEqual(r.outOfOrder?.skipped.map((i) => i.id), [2, 3, 4, 5]);
+  assert.deepEqual(r.tray.order.map((o) => o.id), [1, 6]);
+  r = observe(r.tray, [1, 2, 3, 4, 5, 7], "t5"); // a new instrument appears: counted too
+  assert.equal(r.tray.items.length, 7);
+  const out = countOut(r.tray, [1, 2, 3, 4, 5, 7], "t6", "Nurse");
+  assert.deepEqual(out.missing, [6]);
+  assert.deepEqual(countOut(r.tray, [1, 2, 3, 4, 5, 6, 7], "t7", "Nurse").missing, []);
+});
+
+import { usage } from "./instruments.ts";
+test("instrument tray: the saved history gives times used and minutes away", () => {
+  let t = countIn("C1", [1, 2], "2026-11-22T08:00:00.000Z", "Nurse");
+  const look = (v: number[], at: string) => { t = observe(t, v, at).tray; };
+  look([2], "2026-11-22T08:01:00.000Z"); look([2], "2026-11-22T08:02:00.000Z"); // scalpel taken at 08:02
+  look([1, 2], "2026-11-22T08:05:00.000Z");                                     // back at 08:05
+  look([2], "2026-11-22T08:10:00.000Z"); look([2], "2026-11-22T08:11:00.000Z"); // taken again 08:11, still out
+  const u = usage(t, 1, new Date("2026-11-22T08:15:00.000Z"));
+  assert.equal(u.times, 2);
+  assert.equal(u.minutes, 3 + 4);
+  assert.equal(u.uses[1][1], undefined);
+  assert.equal(usage(t, 2, new Date()).times, 0);
+});
+
+import { misplaced } from "./instruments.ts";
+test("instrument tray: arrangement at the count out is compared with the count in", () => {
+  const t = countIn("C1", [1, 2, 3], "t0", "Nurse", { 1: [100, 200], 2: [200, 200], 3: [300, 200] });
+  // scalpel and forceps swapped places, retractor nudged a little (within tolerance)
+  const out = countOut(t, [1, 2, 3], "t1", "Nurse", { 1: [200, 200], 2: [100, 200], 3: [310, 205] });
+  assert.deepEqual(out.missing, []);
+  assert.deepEqual(out.misplaced, [1, 2]);
+  const tidy = countOut(t, [1, 2, 3], "t2", "Nurse", { 1: [102, 199], 2: [200, 201], 3: [300, 200] });
+  assert.deepEqual(tidy.misplaced, []);
+  // live: a look during surgery updates where each one is
+  const look = { 1: [400, 300], 2: [200, 200], 3: [300, 200] } as Record<number, [number, number]>;
+  const live = observe(observe(t, [1, 2, 3], "t3", look).tray, [1, 2, 3], "t4", look).tray; // two looks: it has settled there
+  assert.deepEqual(misplaced(live), [1]);
+});
+
+test("instrument tray: an instrument being carried is not called out of place until it settles", () => {
+  let t = countIn("C1", [1], "t0", "Nurse", { 1: [100, 200] });
+  t = observe(t, [1], "t1", { 1: [180, 260] }).tray; // moving
+  assert.deepEqual(misplaced(t), []);
+  t = observe(t, [1], "t2", { 1: [182, 261] }).tray; // settled away from home
+  assert.deepEqual(misplaced(t), [1]);
+});
+
+test("note check: the words 'Lot numbers' are not a lot number, LOT-4471 is", () => {
+  const facts = allowedFacts("Femoral component size 5 opened, lot LOT-4471");
+  assert.equal(checkNote([{ id: "s7", content: "Lot numbers: see implant stickers." }], facts).length, 0);
+  assert.equal(checkNote([{ id: "s7", content: "Femoral lot LOT-9999." }], facts).length, 1);
+});

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Mic, MicOff, Send } from "lucide-react";
-import { AnswerVisual } from "@/components/shared/answer-visual";
+import { AnswerCard } from "@/components/shared/answer-visual";
 import { VoiceOrb, type OrbState } from "@/components/shared/voice-orb";
 import { Button } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
@@ -85,7 +85,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   async function start(manual = false) {
     if (manual) paused.current = false;
     if (!canListen || paused.current) return;
-    if (onRef.current) { if (hear.current?.suspended()) await hear.current.resume().then(() => setError(""), () => {}); return; }
+    if (onRef.current) { if (hear.current?.suspended()) await hear.current.resume().catch(() => {}); return; }
     onRef.current = true; setOn(true); setError("");
     const my = ++session.current;
     void fetch("/api/voice/transcribe").catch(() => {}); // start Whisper now, so the first sentence is not slow
@@ -93,8 +93,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
       const h = await startHearing({ onText, onSpeech, onError: (m) => setError(m) });
       if (my !== session.current) return h.stop();
       hear.current = h;
-      // without a click first, browsers keep audio paused: the next click or key anywhere on the page starts her
-      if (h.suspended()) setError("Click anywhere on the page to turn on Tara.");
+      // if a browser still holds audio back, the first click or key anywhere resumes it quietly (see firstTouch)
     } catch (e) {
       if (my !== session.current) return;
       onRef.current = false; setOn(false);
@@ -139,13 +138,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
 
       <div className="flex min-h-[3rem] w-full max-w-2xl flex-col items-center gap-3" aria-live="polite">
         {heard && <p className={`${wall ? "text-2xl" : "text-sm"} text-ink-3`}>“{heard}”</p>}
-        {answer && (
-          <>
-            <AnswerVisual caseId={caseId} ask={answer} wall={wall} />
-            <p className={`font-semibold ${wall ? "text-3xl" : "text-lg"} ${answer.found ? "text-ink" : "text-ink-2"}`}>{answer.answer}</p>
-            {answer.sources.length > 0 && <p className={`flex flex-wrap justify-center gap-2 text-ink-3 ${wall ? "text-lg" : "text-xs"}`}>{answer.sources.map((s) => <span key={s.id} className="rounded-md border border-line px-2 py-0.5">{s.label}</span>)}</p>}
-          </>
-        )}
+        {answer && <AnswerCard caseId={caseId} ask={answer} wall={wall} />}
         {error && <p role="alert" className={`text-critical ${wall ? "text-2xl" : "text-sm"}`}>{error}</p>}
       </div>
 

@@ -32,7 +32,7 @@ export async function ask(caseId: string, question: string): Promise<AskResult> 
   // the AI (about 7 s) only handles the rest. "Was the femoral placed?" is not a plan question, so it goes to the AI.
   const quick = demoAsk(text, question);
   const q = question.toLowerCase();
-  const quickOk = quick.found && !(/implant|femoral|tibial|insert|component/.test(q) && !/plan|size/.test(q));
+  const quickOk = quick.found && (quick.sourceIds.some((s) => s.startsWith("tray")) || !(/implant|femoral|tibial|insert|component/.test(q) && !/plan|size/.test(q)));
   const out = aiMode() === "demo" || quickOk
     ? quick
     : await structured({

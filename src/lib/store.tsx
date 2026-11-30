@@ -9,7 +9,7 @@ import { SESSION_USER } from "@/lib/mock-data";
 import { useLive } from "@/lib/use-live";
 import type {
   Alert, AppNotification, AppState, CasePlan, CaseTimer, ClockState, DocumentationStatus, EventStatus, NewCaseInput,
-  NewEventInput, NewPatientInput, OperativeNote, OrRoom, Patient, SessionUser, SurgicalCase, SurgicalEvent, TimerKind, WhoChecklist,
+  NewEventInput, NewPatientInput, OperativeNote, OrRoom, Patient, SessionUser, SurgicalCase, SurgicalEvent, TimerKind, Tray, WhoChecklist,
 } from "@/types";
 
 type Override = { reason: string };
@@ -33,6 +33,7 @@ interface AppDataValue {
   alerts: Alert[];
   timers: CaseTimer[];
   checklists: WhoChecklist[];
+  trays: Tray[];
   refresh: () => Promise<void>;
   // Writes. They show their own error toast and resolve undefined on failure.
   // A rule_blocked answer (needs a reason) is thrown as ApiError so the screen can ask for one.
@@ -43,7 +44,8 @@ interface AppDataValue {
   updatePlan: (caseId: string, plan: CasePlan) => Promise<void>;
   toggleChecklistItem: (caseId: string, itemId: string) => Promise<void>;
   startSession: (caseId: string, override?: Override) => Promise<boolean>;
-  endSession: (caseId: string) => Promise<boolean>;
+  endSession: (caseId: string, override?: Override) => Promise<boolean>;
+  trayAction: (caseId: string, action: "count_in" | "count_out") => Promise<{ missing: number[] } | undefined>;
   addEvent: (input: NewEventInput & { payload?: SurgicalEvent["payload"] }) => Promise<{ event: SurgicalEvent; alerts: Alert[] } | undefined>;
   setEventStatus: (eventId: string, status: EventStatus, opts?: { reason?: string }) => Promise<boolean>;
   updateEvent: (eventId: string, patch: Partial<SurgicalEvent>, reason?: string) => Promise<void>;
@@ -66,6 +68,7 @@ interface AppDataValue {
   alertsForCase: (caseId: string) => Alert[];
   timersForCase: (caseId: string) => CaseTimer[];
   whoChecklist: (caseId: string, kind: "time_out" | "sign_out") => WhoChecklist | undefined;
+  trayFor: (caseId: string) => Tray | undefined;
 }
 
 const AppDataContext = createContext<AppDataValue | null>(null);
@@ -127,7 +130,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       updatePlan: (caseId: string, plan: CasePlan) => run(async () => { await post(`/api/cases/${caseId}/plan`, plan, "PUT"); }, undefined),
       toggleChecklistItem: (caseId: string, itemId: string, done: boolean) => run(async () => { await post(`/api/cases/${caseId}/checklist/${itemId}`, { done }); }, undefined),
       startSession: (caseId: string, override?: Override) => run(async () => { await post(`/api/cases/${caseId}/session`, { action: "start", override }); return true; }, false),
-      endSession: (caseId: string) => run(async () => { await post(`/api/cases/${caseId}/session`, { action: "end" }); return true; }, false),
+      endSession: (caseId: string, override?: Override) => run(async () => { await post(`/api/cases/${caseId}/session`, { action: "end", override }); return true; }, false),
+      trayAction: (caseId: string, action: "count_in" | "count_out") => run(() => post<{ missing: number[] }>(`/api/cases/${caseId}/tray`, { action }), undefined),
       addEvent: (input: NewEventInput & { payload?: SurgicalEvent["payload"] }) =>
         run(() => post<{ event: SurgicalEvent; alerts: Alert[] }>(`/api/cases/${input.caseId}/events`, {
           category: input.category, description: input.description, source: input.source === "video" || input.source === "telemetry" ? "visual" : input.source,
@@ -165,7 +169,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       hydrated: true, online, now: new Date(s.now), clock: s.clock,
       demoNow: () => new Date(new Date(s.now).getTime() + (performance.now() - fetchedAt) * s.clock.speed), aiMode: s.aiMode, aiError: s.aiError, user: SESSION_USER,
       patients: s.patients, cases: s.cases, events: s.events, notes: s.notes, notifications: s.notifications, rooms: s.rooms,
-      alerts: s.alerts, timers: s.timers, checklists: s.checklists, refresh,
+      alerts: s.alerts, timers: s.timers, checklists: s.checklists, trays: s.trays ?? [], refresh,
       ...actions,
       toggleChecklistItem: (caseId, itemId) => {
         const item = s.cases.find((c) => c.id === caseId)?.checklist.find((i) => i.id === itemId);
@@ -178,6 +182,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       alertsForCase: (caseId) => s.alerts.filter((a) => a.caseId === caseId),
       timersForCase: (caseId) => s.timers.filter((t) => t.caseId === caseId),
       whoChecklist: (caseId, kind) => s.checklists.find((c) => c.caseId === caseId && c.kind === kind),
+      trayFor: (caseId) => s.trays?.find((t) => t.caseId === caseId),
     };
   }, [state, fetchedAt, online, actions, refresh]);
 

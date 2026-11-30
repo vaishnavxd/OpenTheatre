@@ -2,12 +2,15 @@
 
 // Turns the record lines an answer cites into pictures: allergy bar, live timers, implant size tiles,
 // medicine cards, event times, step progress, checklist rings. Anything without a picture falls back to the text answer.
-import { Check, Clock, Pill } from "lucide-react";
+import { Check, CircleHelp, Clock, Pill, Sparkles } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
 import { elapsed } from "@/lib/use-clock";
 import { useAppData, useDemoNow } from "@/lib/store";
 import { ageFromDob, cn, formatTime } from "@/lib/utils";
-import type { AskResult, TimerKind } from "@/types";
+import { misplaced, usage } from "@/server/rules/instruments";
+import type { AskResult, TimerKind, Tray } from "@/types";
+
+const tagOf = (id: number) => `I-${String(id).padStart(2, "0")}`;
 
 function Tile({ label, children, wall, className }: { label: string; children: React.ReactNode; wall: boolean; className?: string }) {
   return (
@@ -30,8 +33,142 @@ function Ring({ done, total, wall }: { done: number; total: number; wall: boolea
   );
 }
 
+/** One instrument: status, how long, how often, and a strip showing each time it was out since the count in. */
+function InstrumentCard({ tray, id, now, wall }: { tray: Tray; id: number; now: Date; wall: boolean }) {
+  const it = tray.items.find((i) => i.id === id);
+  if (!it) return null;
+  const u = usage(tray, id, now);
+  const start = new Date(tray.countInAt).getTime(), span = Math.max(1, now.getTime() - start);
+  const pct = (iso: string) => Math.min(100, Math.max(0, ((new Date(iso).getTime() - start) / span) * 100));
+  const mins = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
+  return (
+    <div className={cn("basis-full rounded-2xl border bg-inset text-left", it.onTray ? "border-line" : "border-warn", wall ? "p-5" : "p-4")}>
+      <div className="flex items-center gap-4">
+        <span className={cn("grid shrink-0 place-items-center rounded-2xl font-mono font-bold", it.onTray ? "bg-ok/15 text-ok-ink" : "bg-warn/20 text-warn-ink", wall ? "h-20 w-20 text-2xl" : "h-14 w-14 text-base")}>{tagOf(id)}</span>
+        <div className="min-w-0 flex-1">
+          <p className={cn("font-semibold", wall ? "text-3xl" : "text-lg")}>{it.name}</p>
+          <span className={cn("mt-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium", it.onTray ? "bg-ok/15 text-ok-ink" : "bg-warn/20 text-warn-ink", wall ? "text-lg" : "text-xs")}>
+            <span className={cn("h-2 w-2 rounded-full", it.onTray ? "bg-ok" : "animate-pulse bg-warn")} aria-hidden="true" />
+            {it.onTray ? "On the tray" : `In use · ${elapsed(it.since, now)}`}
+          </span>
+        </div>
+        <div className={cn("grid shrink-0 grid-cols-2 gap-4 text-center", wall ? "text-base" : "text-xs")}>
+          <div><p className={cn("font-semibold tabular-nums", wall ? "text-4xl" : "text-2xl")}>{u.times}</p><p className="text-ink-3">times used</p></div>
+          <div><p className={cn("font-semibold tabular-nums", wall ? "text-4xl" : "text-2xl")}>{mins(u.seconds)}</p><p className="text-ink-3">in use</p></div>
+        </div>
+      </div>
+      <div className="mt-4">
+        <div className="relative h-3 overflow-hidden rounded-full bg-line" role="img" aria-label={`${u.times} uses since the count in`}>
+          {u.uses.map(([a, b], k) => <span key={k} className="absolute inset-y-0 rounded-full bg-warn" style={{ left: `${pct(a)}%`, width: `${Math.max(1.5, pct(b ?? now.toISOString()) - pct(a))}%` }} />)}
+        </div>
+        <div className={cn("mt-1 flex justify-between text-ink-3", wall ? "text-sm" : "text-[11px]")}><span>Counted in {formatTime(tray.countInAt)}</span><span>now</span></div>
+      </div>
+    </div>
+  );
+}
+
+/** The whole tray: a ring of how many are back, chips for what is in use, and the order instruments were first used. */
+function TraySummary({ tray, now, wall }: { tray: Tray; now: Date; wall: boolean }) {
+  const out = tray.items.filter((i) => !i.onTray);
+  const moved = misplaced(tray).map((id) => tray.items.find((i) => i.id === id)!);
+  return (
+    <div className={cn("basis-full rounded-2xl border border-line bg-inset text-left", wall ? "p-5" : "p-4")}>
+      <div className="flex flex-wrap items-center gap-5">
+        <Ring done={tray.items.length - out.length} total={tray.items.length} wall={wall} />
+        <div className="min-w-0 flex-1">
+          <p className={cn("text-ink-3", wall ? "text-base" : "text-xs")}>In use now</p>
+          {out.length === 0 ? <p className={cn("font-medium text-ok-ink", wall ? "text-2xl" : "text-base")}>Nothing, all on the tray</p> : (
+            <div className="mt-1 flex flex-wrap gap-2">
+              {out.map((i) => (
+                <span key={i.id} className={cn("inline-flex items-center gap-2 rounded-full bg-warn/20 px-3 py-1 text-warn-ink", wall ? "text-xl" : "text-sm")}>
+                  <span className="font-mono font-semibold">{tagOf(i.id)}</span>{i.name}<span className="tabular-nums opacity-80">{elapsed(i.since, now)}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={cn("mt-4 flex flex-wrap items-center gap-2", wall ? "text-lg" : "text-sm")}>
+        <span className="text-ink-3">Arrangement</span>
+        {moved.length === 0 ? <span className="rounded-full bg-ok/15 px-3 py-0.5 text-ok-ink">As at the count in</span>
+          : moved.map((i) => <span key={i.id} className="rounded-full border border-warn px-3 py-0.5 text-warn-ink"><span className="font-mono">{tagOf(i.id)}</span> {i.name} out of place</span>)}
+      </div>
+      {tray.order.length > 0 && (
+        <div className="mt-4">
+          <p className={cn("mb-2 text-ink-3", wall ? "text-base" : "text-xs")}>Order of first use</p>
+          <ol className="flex flex-wrap items-start gap-y-3">
+            {tray.order.map((o, k) => (
+              <li key={o.id} className="flex items-start">
+                <div className={cn("flex flex-col items-center text-center", wall ? "w-28" : "w-20")}>
+                  <span className={cn("grid place-items-center rounded-full bg-accent font-semibold text-white", wall ? "h-9 w-9 text-lg" : "h-7 w-7 text-xs")}>{k + 1}</span>
+                  <span className={cn("mt-1 leading-tight", wall ? "text-sm" : "text-[11px]")}>{o.name}</span>
+                  <span className={cn("tabular-nums text-ink-3", wall ? "text-xs" : "text-[10px]")}>{formatTime(o.at)}</span>
+                </div>
+                {k < tray.order.length - 1 && <span className={cn("h-0.5 bg-line", wall ? "mt-4 w-6" : "mt-3.5 w-3")} aria-hidden="true" />}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A short first line for the answer: built from live data where there is a picture, else the answer's first sentence. */
+function headline(ask: AskResult, tray: Tray | undefined): string {
+  const ids = ask.sources.map((s) => s.id);
+  const one = ids.find((i) => /^tray:I-\d+$/.test(i));
+  if (tray && one) {
+    const it = tray.items.find((i) => tagOf(i.id) === one.split(":")[1]);
+    if (it) return `${it.name} is ${it.onTray ? "on the tray" : "in use"}`;
+  }
+  if (tray && ids.includes("tray")) {
+    const out = tray.items.filter((i) => !i.onTray).length, moved = misplaced(tray).length;
+    return `${tray.items.length - out} of ${tray.items.length} instruments on the tray${out ? `, ${out} in use` : ""}${moved ? `, ${moved} out of place` : ", arranged as at the count in"}`;
+  }
+  // the first sentence, or the first two when the first is only "Yes." or "No."
+  const parts = ask.answer.split(/(?<=[.!?])\s+/);
+  return parts[0].length < 12 && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
+}
+
+/**
+ * Tara's answer, laid out to be read at a glance: a short headline, the picture that fits the question,
+ * the full answer folded under "More detail", and the record lines it came from.
+ */
+export function AnswerCard({ caseId, ask, wall = false }: { caseId: string; ask: AskResult; wall?: boolean }) {
+  const { trayFor } = useAppData();
+  const head = ask.found ? headline(ask, trayFor(caseId)) : ask.answer;
+  const more = ask.found && ask.answer.trim() !== head.trim() ? ask.answer : ""; // the full answer, folded away
+  return (
+    <div className={cn("w-full rounded-3xl border border-line bg-surface text-left shadow-sm", wall ? "space-y-5 p-6" : "space-y-4 p-5")}>
+      <div className="flex items-start gap-3">
+        <span className={cn("grid shrink-0 place-items-center rounded-full", ask.found ? "bg-accent/15 text-accent-ink" : "bg-line text-ink-3", wall ? "h-12 w-12" : "h-9 w-9")}>
+          {ask.found ? <Sparkles className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" /> : <CircleHelp className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" />}
+        </span>
+        <p className={cn("font-semibold leading-tight", ask.found ? "text-ink" : "text-ink-2", wall ? "text-4xl" : "text-2xl")}>{head}</p>
+      </div>
+      <AnswerVisual caseId={caseId} ask={ask} wall={wall} />
+      {more && (
+        <details className="group rounded-xl bg-inset px-4 py-2">
+          <summary className={cn("cursor-pointer list-none text-ink-3 marker:hidden", wall ? "text-lg" : "text-sm")}>
+            <span className="group-open:hidden">More detail</span><span className="hidden group-open:inline">Less detail</span>
+          </summary>
+          <p className={cn("mt-2 leading-relaxed text-ink-2", wall ? "text-xl" : "text-sm")}>{more}</p>
+        </details>
+      )}
+      {ask.sources.length > 0 && (
+        <div className={cn("flex flex-wrap items-center gap-2 text-ink-3", wall ? "text-base" : "text-xs")}>
+          <span>From the record</span>
+          {ask.sources.slice(0, 4).map((s) => <span key={s.id} className="rounded-full border border-line px-2.5 py-0.5">{s.label}</span>)}
+          {ask.sources.length > 4 && <span>+{ask.sources.length - 4} more</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AnswerVisual({ caseId, ask, wall = false }: { caseId: string; ask: AskResult; wall?: boolean }) {
-  const { caseById, patientById, eventsForCase, timersForCase, checklists } = useAppData();
+  const { caseById, patientById, eventsForCase, timersForCase, checklists, trayFor } = useAppData();
   const now = useDemoNow(1000);
   const c = caseById(caseId);
   const p = c && patientById(c.patientId);
@@ -45,9 +182,13 @@ export function AnswerVisual({ caseId, ask, wall = false }: { caseId: string; as
     out.push(<AllergyBar key="allergy" allergies={list} size={wall ? "wall" : "md"} className="basis-full" />);
   }
 
+  const tray = trayFor(caseId);
   for (const id of ids) {
     const [kind, a, b] = id.split(":");
-    if (kind === "patient") {
+    if (kind === "tray" && tray) {
+      if (!a) out.push(<TraySummary key={id} tray={tray} now={now} wall={wall} />);
+      else out.push(<InstrumentCard key={id} tray={tray} id={Number(a.slice(2))} now={now} wall={wall} />);
+    } else if (kind === "patient") {
       out.push(
         <Tile key="age" label="Age" wall={wall}>{ageFromDob(p.dob)} <span className="text-base font-normal text-ink-3">y</span></Tile>,
         p.weightKg ? <Tile key="wt" label="Weight" wall={wall}>{p.weightKg} <span className="text-base font-normal text-ink-3">kg</span></Tile> : null,
