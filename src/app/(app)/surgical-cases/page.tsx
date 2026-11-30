@@ -1,406 +1,150 @@
 "use client";
 
+import { Elapsed } from "@/components/shared/elapsed";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import {
-  RxCalendar,
-  RxChevronLeft,
-  RxChevronRight,
-  RxClock,
-  RxDesktop,
-  RxDownload,
-  RxExclamationTriangle,
-  RxMagnifyingGlass,
-  RxMixerVertical,
-  RxPlus,
-} from "react-icons/rx";
-import { PageHeader } from "@/components/layout/page-header";
-import { CaseStatusBadge } from "@/components/shared/status";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, ClipboardList, FileText, MonitorPlay, Plus, Search, Smartphone } from "lucide-react";
+import { useOverride } from "@/components/shared/use-override";
+import { Button, ButtonLink } from "@/components/ui";
+import { caseReadiness } from "@/lib/readiness";
 import { useAppData } from "@/lib/store";
-import { formatDate, formatTime, isSameDay } from "@/lib/utils";
-import {
-  Badge,
-  Button,
-  ButtonLink,
-  Card,
-  EmptyState,
-  Input,
-  Select,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  Table,
-  useToast,
-} from "@/components/ui";
-import type { CaseStatus } from "@/types";
+import { cn, formatDate, formatTime } from "@/lib/utils";
+import type { SurgicalCase } from "@/types";
 
-type StatusFilter = "all" | CaseStatus;
-type WhenFilter = "all" | "today" | "upcoming" | "past";
-type CategoryFilter = "all" | "Orthopaedic" | "General" | "Vascular" | "Emergency";
+const PRIORITY: Record<string, string> = { Emergency: "bg-critical/15 text-critical", Urgent: "bg-warn/15 text-warn-ink", Routine: "bg-inset text-ink-2" };
 
-const ITEMS_PER_PAGE = 8;
-
-export default function SurgicalCasesPage() {
-  const { cases, patientById, now } = useAppData();
-  const { toast } = useToast();
+export default function CasesPage() {
+  const { cases, patientById, noteForCase, startSession } = useAppData();
+  const router = useRouter();
+  const { guard, dialog } = useOverride();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [when, setWhen] = useState<WhenFilter>("all");
-  const [surgeonFilter, setSurgeonFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
-  const [page, setPage] = useState(1);
 
-  const surgeons = useMemo(() => {
-    return Array.from(new Set(cases.map((c) => c.surgeon)));
-  }, [cases]);
+  const term = query.trim().toLowerCase();
+  const match = (c: SurgicalCase) => !term || [c.id, c.procedure, c.surgeon, c.orRoom, patientById(c.patientId)?.name ?? ""].some((s) => s.toLowerCase().includes(term));
+  const by = (s: SurgicalCase["status"]) => cases.filter((c) => c.status === s && match(c)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const running = by("in_progress"), upcoming = by("scheduled"), done = [...by("completed"), ...by("cancelled")].reverse();
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return cases
-      .filter((item) => {
-        const patient = patientById(item.patientId);
-        const matchesTerm =
-          !term ||
-          item.procedure.toLowerCase().includes(term) ||
-          item.id.toLowerCase().includes(term) ||
-          item.surgeon.toLowerCase().includes(term) ||
-          item.orRoom.toLowerCase().includes(term) ||
-          (patient?.name.toLowerCase().includes(term) ?? false);
+  async function start(c: SurgicalCase) {
+    const ok = await guard((reason) => startSession(c.id, reason ? { reason } : undefined), "Some checks are not done", "Start anyway");
+    if (ok) router.push(`/theatre/${c.id}/display`);
+  }
 
-        const matchesStatus = status === "all" || item.status === status;
-
-        const matchesWhen =
-          when === "all" ||
-          (when === "today" && isSameDay(item.scheduledAt, now)) ||
-          (when === "upcoming" && new Date(item.scheduledAt).getTime() > now.getTime()) ||
-          (when === "past" && new Date(item.scheduledAt).getTime() < now.getTime());
-
-        const matchesSurgeon = surgeonFilter === "all" || item.surgeon === surgeonFilter;
-
-        const matchesCategory =
-          categoryFilter === "all" ||
-          (categoryFilter === "Orthopaedic" && (item.procedure.includes("Knee") || item.procedure.includes("Hip") || item.procedure.includes("Fracture"))) ||
-          (categoryFilter === "General" && (item.procedure.includes("Hernia") || item.procedure.includes("Appendectomy") || item.procedure.includes("Cholecystectomy"))) ||
-          (categoryFilter === "Vascular" && (item.procedure.includes("Carotid") || item.procedure.includes("Bypass") || item.procedure.includes("Aneurysm"))) ||
-          (categoryFilter === "Emergency" && item.priority === "Emergency");
-
-        return matchesTerm && matchesStatus && matchesWhen && matchesSurgeon && matchesCategory;
-      })
-      .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-  }, [cases, patientById, query, status, when, surgeonFilter, categoryFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedCases = filtered.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
-  );
-
-  const handleExportCSV = () => {
-    const headers = ["Case ID", "Patient", "Procedure", "Surgeon", "OR", "Scheduled At", "Duration (min)", "Priority", "Status"];
-    const rows = filtered.map((c) => {
-      const p = patientById(c.patientId);
-      return [
-        c.id,
-        `"${p ? p.name : c.patientId}"`,
-        `"${c.procedure}"`,
-        `"${c.surgeon}"`,
-        c.orRoom,
-        c.scheduledAt,
-        c.estimatedDurationMinutes,
-        c.priority,
-        c.status,
-      ];
-    });
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `ot_copilot_cases_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast({ title: "CSV Export Complete", description: `Exported ${filtered.length} surgical cases.` });
+  const who = (c: SurgicalCase) => {
+    const p = patientById(c.patientId);
+    return <><span className="font-semibold">{p?.name ?? c.patientId}</span>{p && <span className="text-ink-2"> · {p.allergies.some((a) => a.severity === "severe") && <AlertTriangle className="mr-0.5 inline h-3.5 w-3.5 align-[-2px] text-critical" aria-label="Severe allergy" />}{p.allergies.map((a) => a.allergen).join(", ") || "no allergies"}</span>}</>;
   };
 
   return (
-    <div className="space-y-7 max-w-[1600px] mx-auto">
-      <PageHeader
-        eyebrow="Scheduling"
-        title="Surgical cases"
-        description="Every booked procedure, with its room, team and readiness."
-        actions={
-          <div className="flex items-center gap-3">
-            <Button variant="secondary" size="md" onClick={handleExportCSV} className="rounded-xl">
-              <RxDownload className="h-4 w-4 mr-1.5" /> Export CSV
-            </Button>
-            <ButtonLink href="/surgical-cases/new" size="md" variant="primary" className="rounded-xl font-semibold">
-              <RxPlus className="h-4 w-4 mr-1.5" /> New Case
-            </ButtonLink>
-          </div>
-        }
-      />
-
-      {/* Search and Multi-filter Card */}
-      <div className="rounded-xl bg-surface border border-line p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
-            <Input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search procedure, case ID, patient name, room, or surgeon..."
-              className="pl-10 h-10 text-xs rounded-xl"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Select
-              value={when}
-              onChange={(e) => {
-                setWhen(e.target.value as WhenFilter);
-                setPage(1);
-              }}
-              className="h-10 text-xs w-36 rounded-xl"
-            >
-              <option value="all">All Dates</option>
-              <option value="today">Today Only</option>
-              <option value="upcoming">Upcoming</option>
-              <option value="past">Past Cases</option>
-            </Select>
-
-            <Select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as StatusFilter);
-                setPage(1);
-              }}
-              className="h-10 text-xs w-36 rounded-xl"
-            >
-              <option value="all">All Statuses</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </Select>
-          </div>
+    <div className="mx-auto max-w-6xl space-y-8">
+      {dialog}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold">Cases</h1>
+          <p className="mt-1 text-ink-2">{running.length} in surgery · {upcoming.length} scheduled · {done.length} finished</p>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-xs text-ink-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className=" text-xs font-medium text-ink-2">Surgeon:</span>
-              <Select
-                value={surgeonFilter}
-                onChange={(e) => {
-                  setSurgeonFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-8 text-xs py-0 w-44 rounded-xl"
-              >
-                <option value="all">All Surgeons</option>
-                {surgeons.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className=" text-xs font-medium text-ink-2">Specialty:</span>
-              <Select
-                value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value as CategoryFilter);
-                  setPage(1);
-                }}
-                className="h-8 text-xs py-0 w-36 rounded-xl"
-              >
-                <option value="all">All Specialties</option>
-                <option value="Orthopaedic">Orthopaedic</option>
-                <option value="General">General</option>
-                <option value="Vascular">Vascular</option>
-                <option value="Emergency">Emergency</option>
-              </Select>
-            </div>
-          </div>
-
-          <span className="font-mono text-[11px] text-ink-3 tabular-nums">
-            Showing {filtered.length} matching {filtered.length === 1 ? "case" : "cases"}
-          </span>
+        <div className="flex flex-wrap gap-3">
+          <label className="relative">
+            <span className="sr-only">Search cases</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Patient, procedure, surgeon"
+              className="h-11 w-72 rounded-xl border border-line bg-surface pl-10 pr-4 text-ink placeholder:text-ink-3 focus:border-accent/60 focus:outline-none" />
+          </label>
+          <ButtonLink href="/surgical-cases/new"><Plus className="h-4 w-4" aria-hidden="true" /> Book a case</ButtonLink>
         </div>
       </div>
 
-      {/* Cases Table */}
-      <div className="rounded-xl bg-surface border border-line overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Case & Room</TH>
-                <TH>Patient</TH>
-                <TH>Procedure</TH>
-                <TH>Surgeon</TH>
-                <TH>Scheduled Time</TH>
-                <TH>Duration</TH>
-                <TH>Priority</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Actions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {pagedCases.map((item) => {
-                const patient = patientById(item.patientId);
-                const isEmergency = item.priority === "Emergency";
-                const duration = item.estimatedDurationMinutes || 90;
-                return (
-                  <TR key={item.id}>
-                    <TD>
-                      <span className="font-mono font-semibold text-xs text-accent block">
-                        {item.id}
-                      </span>
-                      <span className=" text-xs text-ink-2">{item.orRoom}</span>
-                    </TD>
-                    <TD>
-                      <Link
-                        href={`/patients/${item.patientId}`}
-                        className="font-semibold text-ink hover:text-accent transition-colors"
-                      >
-                        {patient?.name ?? item.patientId}
-                      </Link>
-                      <div className="font-mono text-[11px] text-ink-3 tabular-nums">{item.patientId}</div>
-                    </TD>
-                    <TD>
-                      <Link
-                        href={`/surgical-cases/${item.id}`}
-                        className="font-semibold text-ink hover:text-accent text-xs block max-w-xs truncate font-sans"
-                      >
-                        {item.procedure}
-                      </Link>
-                      <div className="text-[11px] text-ink-2 truncate font-sans">{item.anesthesiaType} anesthesia</div>
-                    </TD>
-                    <TD className="text-ink-2 text-xs font-sans">{item.surgeon}</TD>
-                    <TD className="tabular-nums font-mono text-xs">
-                      <div className="text-ink">{formatDate(item.scheduledAt)}</div>
-                      <div className="text-[11px] text-ink-2">{formatTime(item.scheduledAt)}</div>
-                    </TD>
-                    <TD className="font-mono text-xs text-ink-2 tabular-nums">
-                      {duration} min
-                    </TD>
-                    <TD>
-                      <span
-                        className={`font-mono text-[10px] font-semibold px-2.5 py-0.5 rounded-full inline-block border ${
-                          isEmergency
-                            ? "bg-critical/15 text-critical border-critical/30"
-                            : item.priority === "Urgent"
-                            ? "bg-warn/15 text-warn-ink border-warn/30"
-                            : "bg-inset text-ink-2 border-line"
-                        }`}
-                      >
-                        {item.priority}
-                      </span>
-                    </TD>
-                    <TD>
-                      <CaseStatusBadge status={item.status} />
-                    </TD>
-                    <TD className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <ButtonLink
-                          href={`/surgical-cases/${item.id}`}
-                          variant="secondary"
-                          size="sm"
-                          className="h-8 px-3 rounded-xl text-xs"
-                        >
-                          Details
-                        </ButtonLink>
-                        {item.status === "in_progress" && (
-                          <ButtonLink
-                            href={`/operating-room/${item.id}`}
-                            variant="primary"
-                            size="sm"
-                            className="h-8 px-3 rounded-xl text-xs font-semibold"
-                          >
-                            Console
-                          </ButtonLink>
-                        )}
-                      </div>
-                    </TD>
-                  </TR>
-                );
-              })}
-              {pagedCases.length === 0 && (
-                <TR>
-                  <TD colSpan={9} className="py-12 text-center">
-                    <EmptyState
-                      icon={<RxCalendar className="h-6 w-6" />}
-                      title="No surgical cases found"
-                      description="No cases match your active search filters."
-                      action={
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="rounded-xl"
-                          onClick={() => {
-                            setQuery("");
-                            setStatus("all");
-                            setWhen("all");
-                            setSurgeonFilter("all");
-                            setCategoryFilter("all");
-                          }}
-                        >
-                          Clear Filters
-                        </Button>
-                      }
-                    />
-                  </TD>
-                </TR>
-              )}
-            </TBody>
-          </Table>
-        </div>
+      {running.length > 0 && (
+        <section aria-label="In surgery now" className="space-y-3">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-ok-ink"><span className="h-2 w-2 animate-pulse rounded-full bg-ok" />In surgery now</h2>
+          {running.map((c) => {
+            const steps = c.plan?.steps ?? c.planSteps ?? [];
+            const i = c.stepIndex ?? 0;
+            return (
+              <article key={c.id} className="rounded-2xl border border-ok/40 bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-lg">{who(c)}</p>
+                    <p className="mt-1 text-xl font-semibold">{c.procedure}</p>
+                    <p className="mt-1 text-sm text-ink-2">{c.orRoom} · {c.surgeon} · anaesthetist {c.anesthesiologist}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono text-3xl font-semibold tabular-nums">{c.startedAt ? <Elapsed start={c.startedAt} /> : "–"}</p>
+                    <p className="text-xs text-ink-3">since {c.startedAt ? formatTime(c.startedAt) : "start"}</p>
+                  </div>
+                </div>
+                {steps.length > 0 && (
+                  <div className="mt-4">
+                    <p className="mb-1.5 text-sm text-ink-2">Step {i + 1} of {steps.length}: <span className="font-medium text-ink">{steps[i]}</span></p>
+                    <div className="flex gap-1" aria-hidden="true">{steps.map((s, k) => <span key={s} className={cn("h-1.5 flex-1 rounded-full", k < i ? "bg-ok" : k === i ? "bg-accent" : "bg-inset")} />)}</div>
+                  </div>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <ButtonLink href={`/theatre/${c.id}/display`}><MonitorPlay className="h-4 w-4" aria-hidden="true" /> Wall display</ButtonLink>
+                  <ButtonLink href={`/theatre/${c.id}/nurse`} variant="secondary"><Smartphone className="h-4 w-4" aria-hidden="true" /> Nurse phone</ButtonLink>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-line px-6 py-4 text-xs text-ink-2">
-            <p className="font-sans">
-              Showing <span className="font-semibold text-ink">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span> to{" "}
-              <span className="font-semibold text-ink">
-                {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}
-              </span>{" "}
-              of <span className="font-semibold text-ink">{filtered.length}</span> cases
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={currentPage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="h-8 px-3 rounded-xl text-xs font-mono"
-              >
-                <RxChevronLeft className="h-3.5 w-3.5 mr-1" /> Previous
-              </Button>
-              <span className="px-2 font-mono font-semibold text-ink tabular-nums">
-                {currentPage} / {totalPages}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={currentPage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="h-8 px-3 rounded-xl text-xs font-mono"
-              >
-                Next <RxChevronRight className="h-3.5 w-3.5 ml-1" />
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
+      <section aria-label="Scheduled" className="space-y-3">
+        <h2 className="text-sm font-medium text-ink-2">Scheduled</h2>
+        {upcoming.length === 0 && <p className="rounded-2xl border border-dashed border-line p-6 text-center text-ink-3">Nothing booked{term ? " matches" : ""}.</p>}
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {upcoming.map((c) => {
+            const r = caseReadiness(c);
+            const ticked = c.checklist.filter((x) => x.completed).length;
+            return (
+              <li key={c.id} className="flex flex-col rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="text-center">
+                    <p className="font-mono text-2xl font-semibold tabular-nums">{formatTime(c.scheduledAt)}</p>
+                    <p className="text-xs text-ink-3">{formatDate(c.scheduledAt)}</p>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">{who(c)}</p>
+                    <p className="mt-0.5 font-medium">{c.procedure}</p>
+                    <p className="mt-0.5 text-sm text-ink-2">{c.orRoom} · {c.surgeon}</p>
+                  </div>
+                  {c.priority && <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", PRIORITY[c.priority])}>{c.priority}</span>}
+                </div>
+                <p className={cn("mt-4 flex items-center gap-2 rounded-xl px-3 py-2 text-sm", r.state === "ready" ? "bg-ok/10 text-ok-ink" : "bg-warn/10 text-warn-ink")}>
+                  {r.state === "ready" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  {r.state === "ready" ? `Ready to start · checklist ${ticked} of ${c.checklist.length}` : `${r.reasons.length} check${r.reasons.length > 1 ? "s" : ""} left: ${r.reasons[0].replace(": not done", "")}`}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <ButtonLink href={`/planning/${c.id}`} variant="secondary" className="flex-1"><ClipboardList className="h-4 w-4" aria-hidden="true" /> Case prep</ButtonLink>
+                  <Button className="flex-1" onClick={() => void start(c)}>Start case</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {done.length > 0 && (
+        <section aria-label="Finished" className="space-y-3">
+          <h2 className="text-sm font-medium text-ink-2">Finished</h2>
+          <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            {done.map((c) => {
+              const n = noteForCase(c.id);
+              return (
+                <li key={c.id} className="flex flex-wrap items-center gap-4 px-5 py-3">
+                  <span className="w-28 font-mono text-sm tabular-nums text-ink-2">{c.endedAt ? `${formatTime(c.startedAt ?? c.scheduledAt)}–${formatTime(c.endedAt)}` : formatTime(c.scheduledAt)}</span>
+                  <span className="min-w-0 flex-1"><span className="font-medium">{patientById(c.patientId)?.name}</span> <span className="text-ink-2">· {c.procedure}</span></span>
+                  {c.status === "cancelled" ? <span className="text-sm text-ink-3">Cancelled</span> : (
+                    <Link href={`/documentation/${c.id}`} className="flex items-center gap-1.5 text-sm text-accent hover:underline">
+                      <FileText className="h-4 w-4" aria-hidden="true" /> {n?.status === "approved" ? "Note signed" : n?.generatedAt ? "Note to sign" : "Write the note"}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

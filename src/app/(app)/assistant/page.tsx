@@ -1,491 +1,267 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api";
-import type { AskResult } from "@/types";
-import {
-  RxActivityLog,
-  RxChatBubble,
-  RxCheckCircled,
-  RxChevronRight,
-  RxEnter,
-  RxExclamationTriangle,
-  RxLightningBolt,
-  RxLockClosed,
-  RxMagnifyingGlass,
-  RxPaperPlane,
-  RxPerson,
-  RxPlus,
-  RxReader,
-  RxReload,
-} from "react-icons/rx";
-import { PageHeader } from "@/components/layout/page-header";
-import { CaseStatusBadge } from "@/components/shared/status";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUp, Bone, HeartPulse, ListChecks, Mic, MicOff, PanelLeft, Plus, Scissors, ShieldAlert, Stethoscope, Syringe, Timer, Trash2, Volume2, VolumeX } from "lucide-react";
+import { AnswerCard } from "@/components/shared/answer-visual";
+import { VoiceOrb, type OrbState } from "@/components/shared/voice-orb";
+import { api, ApiError } from "@/lib/api";
+import { micSupported, startHearing, type Hearing } from "@/lib/hear";
 import { useAppData } from "@/lib/store";
-import { ageFromDob, formatDateTime, formatTime, localId, cn } from "@/lib/utils";
-import {
-  Avatar,
-  Badge,
-  Button,
-  ButtonLink,
-  Card,
-  CardContent,
-  CardHeader,
-  Input,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { level as voiceLevel, speak, stopSpeaking } from "@/lib/voice-out";
+import { splitWake } from "@/lib/wake";
+import { ageFromDob, cn, localId } from "@/lib/utils";
+import type { AskResult, SurgicalCase } from "@/types";
 
-interface ChatMessage {
-  id: string;
-  role: "assistant" | "user";
-  text: string;
-  time: string;
-  citations?: string[];
-  warnings?: string[];
-}
+type Msg = { id: string; role: "doctor"; text: string } | { id: string; role: "tara"; ask?: AskResult; error?: string };
+type Chat = { id: string; caseId: string; title: string; at: number; messages: Msg[] };
 
-interface ConversationSession {
-  id: string;
-  title: string;
-  updatedAt: string;
-  caseId: string;
-  messages: ChatMessage[];
+const KEY = "ot_copilot_tara_chats";
+const noop = () => () => {};
+const load = (): Chat[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? "[]") as Chat[]; } catch { return []; } };
+const save = (c: Chat[]) => { try { localStorage.setItem(KEY, JSON.stringify(c.slice(0, 40))); } catch { /* private window: chats last this visit only */ } };
+
+const SUGGEST = [
+  { icon: ShieldAlert, title: "Allergies", q: "What is the patient allergic to?" },
+  { icon: Syringe, title: "Antibiotic", q: "Was the antibiotic given, and when?" },
+  { icon: Timer, title: "Tourniquet", q: "How long has the tourniquet been on?" },
+  { icon: ListChecks, title: "Where we are", q: "What step are we on?" },
+  { icon: Scissors, title: "Instrument tray", q: "Are all instruments back on the tray?" },
+  { icon: Bone, title: "Implants", q: "Which implant sizes are planned?" },
+];
+
+/** A heartbeat trace, drawn once: the page's quiet nod to the monitor in every theatre. */
+function Ecg({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 320 40" fill="none" aria-hidden="true" className={className}>
+      <path d="M0 20h110l8-10 8 20 10-34 10 44 8-20h20l6-6 6 6h134" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="ecg-trace" />
+      <style>{`.ecg-trace{stroke-dasharray:1;stroke-dashoffset:1;animation:ecg 2.6s ease-in-out infinite}@keyframes ecg{0%{stroke-dashoffset:1}60%,100%{stroke-dashoffset:0}}@media (prefers-reduced-motion:reduce){.ecg-trace{animation:none;stroke-dashoffset:0}}`}</style>
+    </svg>
+  );
 }
 
 export default function AssistantPage() {
-  const { cases, patients, patientById, caseById, eventsForCase, noteForCase } = useAppData();
-  const { toast } = useToast();
+  const { cases, patientById, caseById, user, demoNow } = useAppData();
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [caseId, setCaseId] = useState(() => cases.find((c) => c.status === "in_progress")?.id ?? cases[0]?.id ?? "");
+  const [text, setText] = useState("");
+  const [state, setState] = useState<OrbState>("idle");
+  const [mic, setMic] = useState(false);
+  const [voice, setVoice] = useState(true);
+  const [heardLive, setHeardLive] = useState("");
+  const [sideOpen, setSideOpen] = useState(false);
+  const canListen = useSyncExternalStore(noop, micSupported, () => false);
+  const hear = useRef<Hearing | null>(null);
+  const phase = useRef<OrbState>("idle");
+  const req = useRef(0);
+  const voiceRef = useRef(voice);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { voiceRef.current = voice; });
 
-  const orderedCases = useMemo(
-    () => [...cases].sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime()),
-    [cases],
-  );
+  useEffect(() => { const t = setTimeout(() => setChats(load()), 0); return () => clearTimeout(t); }, []); // saved chats live in this browser only
+  useEffect(() => () => { hear.current?.stop(); stopSpeaking(); }, []);
 
-  const [selectedCaseId, setSelectedCaseId] = useState(
-    cases.find((item) => item.status === "in_progress")?.id ?? orderedCases[0]?.id ?? "",
-  );
+  const chat = chats.find((c) => c.id === activeId);
+  const currentCaseId = chat?.caseId ?? caseId;
+  const c = caseById(currentCaseId);
+  const p = c && patientById(c.patientId);
+  const messages = chat?.messages ?? [];
 
-  const selectedCase = caseById(selectedCaseId);
-  const patient = selectedCase ? patientById(selectedCase.patientId) : undefined;
-  const events = selectedCase ? eventsForCase(selectedCase.id) : [];
-  const note = selectedCase ? noteForCase(selectedCase.id) : undefined;
+  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }, [messages.length, state]);
 
-  // Conversations list
-  const [conversations, setConversations] = useState<ConversationSession[]>([
-    {
-      id: "conv-1",
-      title: "Knee Arthroplasty Briefing & Antibiotic Protocol",
-      updatedAt: "08:30",
-      caseId: "CASE-2026-0891",
-      messages: [
-        {
-          id: "m-1",
-          role: "assistant",
-          text: "Good morning, Dr. Haddad. I am grounded in Margaret Thompson's operative chart for CASE-2026-0891 (Right Total Knee Replacement). You can query allergies, WHO checklist readiness, surgical equipment, or ambient event verification.",
-          time: "08:30",
-          citations: ["Theatre 1 Live Record", "Pre-Op Assessment Protocol"],
-        },
-      ],
-    },
-    {
-      id: "conv-2",
-      title: "Hernia Repair Pre-Op Checklist Review",
-      updatedAt: "Yesterday",
-      caseId: "CASE-2026-0892",
-      messages: [
-        {
-          id: "m-2",
-          role: "assistant",
-          text: "Inguinal hernia case review ready for Arthur Davies (PT-1025). Consent and pre-op fasting verified.",
-          time: "14:15",
-        },
-      ],
-    },
-  ]);
+  const groups = useMemo(() => {
+    const by = (s: SurgicalCase["status"]) => cases.filter((x) => x.status === s);
+    return [["In surgery", by("in_progress")], ["Scheduled", by("scheduled")], ["Completed", by("completed")]] as const;
+  }, [cases]);
 
-  const [activeConvId, setActiveConvId] = useState("conv-1");
-  const [convSearch, setConvSearch] = useState("");
-  const [input, setInput] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const setPhase = (s: OrbState) => { phase.current = s; setState(s); };
+  const update = (fn: (all: Chat[]) => Chat[]) => setChats((all) => { const next = fn(all); save(next); return next; });
 
-  const activeConv = conversations.find((c) => c.id === activeConvId) ?? conversations[0];
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  async function ask(question: string) {
+    const q = question.trim();
+    if (q.length < 2 || !currentCaseId) return;
+    const id = ++req.current;
+    stopSpeaking();
+    let chatId = activeId;
+    const doctor: Msg = { id: localId("m"), role: "doctor", text: q };
+    if (!chatId) {
+      chatId = localId("chat");
+      const fresh: Chat = { id: chatId, caseId: currentCaseId, title: q.length > 48 ? `${q.slice(0, 46)}…` : q, at: Date.now(), messages: [doctor] };
+      update((all) => [fresh, ...all]);
+      setActiveId(chatId);
+    } else {
+      update((all) => all.map((x) => (x.id === chatId ? { ...x, at: Date.now(), messages: [...x.messages, doctor] } : x)));
     }
-  }, [activeConv?.messages]);
+    setPhase("thinking");
+    let reply: Msg;
+    try {
+      const r = await api<AskResult>("/api/ai/ask", { body: { caseId: currentCaseId, question: q.slice(0, 300) } });
+      reply = { id: localId("m"), role: "tara", ask: r };
+    } catch (e) {
+      reply = { id: localId("m"), role: "tara", error: e instanceof ApiError ? e.message : "Tara could not answer just now." };
+    }
+    if (id !== req.current) return;
+    update((all) => all.map((x) => (x.id === chatId ? { ...x, messages: [...x.messages, reply] } : x)));
+    if (reply.role === "tara" && reply.ask && voiceRef.current) {
+      setPhase("speaking");
+      await speak(reply.ask.spoken).catch(() => {});
+    }
+    if (id === req.current) setPhase("idle");
+  }
+  const askRef = useRef(ask);
+  useEffect(() => { askRef.current = ask; });
 
-  const handleNewConversation = () => {
-    const newId = localId("conv");
-    const newSession: ConversationSession = {
-      id: newId,
-      title: `Consultation: ${selectedCase?.procedure ?? "Clinical Inquiry"}`,
-      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      caseId: selectedCaseId,
-      messages: [
-        {
-          id: localId("m"),
-          role: "assistant",
-          text: `Initialized clinical consultation regarding ${selectedCase?.procedure ?? "theatre case"}. How can I assist with this operative session?`,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          citations: ["Active Clinical Chart", "Synthetic Data Index"],
+  async function toggleMic() {
+    if (mic) { hear.current?.stop(); hear.current = null; setMic(false); setHeardLive(""); return; }
+    setMic(true);
+    void fetch("/api/voice/transcribe").catch(() => {}); // wake Whisper so the first sentence is quick
+    try {
+      hear.current = await startHearing({
+        onText: (t) => {
+          const w = splitWake(t);
+          const busy = phase.current === "thinking" || phase.current === "speaking";
+          if (busy && !w.woke) return; // her own voice through the speakers: only her name interrupts
+          const q = w.woke ? w.question : t;
+          setHeardLive(t);
+          if (q) void askRef.current(q);
         },
-      ],
-    };
-    setConversations((prev) => [newSession, ...prev]);
-    setActiveConvId(newId);
-    toast({ title: "New Conversation Started" });
-  };
+        onSpeech: (s) => { if (s) setHeardLive("Hearing you…"); },
+        onError: () => {},
+      });
+    } catch (e) {
+      setMic(false);
+      setHeardLive(e instanceof DOMException && e.name === "NotAllowedError" ? "Microphone is blocked in the address bar." : "No microphone found.");
+    }
+  }
 
-  const handleSendMessage = (customText?: string) => {
-    const textToSend = customText || input.trim();
-    if (!textToSend || !activeConv) return;
-
-    const userMsg: ChatMessage = {
-      id: localId("m"),
-      role: "user",
-      text: textToSend,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    setConversations((prev) =>
-      prev.map((c) => (c.id === activeConv.id ? { ...c, messages: [...c.messages, userMsg] } : c)),
-    );
-    if (!customText) setInput("");
-
-    // Real answer from the case record (the local AI on this laptop). The server cites every source.
-    const caseId = selectedCase?.id;
-    void (async () => {
-      let responseText: string;
-      let citations: string[] = [];
-      try {
-        if (!caseId) throw new Error("Pick a case first");
-        const r = await api<AskResult>("/api/ai/ask", { body: { caseId, question: textToSend } });
-        responseText = r.answer;
-        citations = r.sources.map((x) => x.label);
-      } catch (e) {
-        responseText = `The assistant could not answer: ${e instanceof Error ? e.message : "unknown error"}`;
-      }
-      const assistantMsg: ChatMessage = {
-        id: localId("m"), role: "assistant", text: responseText,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), citations, warnings: [],
-      };
-      setConversations((prev) => prev.map((c) => (c.id === activeConv.id ? { ...c, messages: [...c.messages, assistantMsg] } : c)));
-    })();
-  };
-
-  const filteredConversations = conversations.filter((c) =>
-    c.title.toLowerCase().includes(convSearch.toLowerCase()),
-  );
+  const newChat = () => { req.current++; stopSpeaking(); setPhase("idle"); setActiveId(null); setSideOpen(false); };
+  const hour = demoNow().getHours();
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const surname = user.name.split(" ").slice(-1)[0];
+  const orbLevel = () => (state === "speaking" ? voiceLevel() : hear.current?.level() ?? 0);
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto">
-      {/* Safety Notice */}
-      <div className="rounded-xl bg-inset border border-line px-4 py-3 flex items-center justify-between text-xs text-ink-2">
-        <div className="flex items-center gap-2.5">
-          <RxLockClosed className="text-accent h-4 w-4 shrink-0" />
-          <span>
-            <strong className="text-ink">Answers come from the case record only</strong> and name the entries they used. If it is not in the record, the assistant says so. Decision support, not a clinician.
-          </span>
+    <div className="-mx-4 -my-6 flex h-[calc(100dvh-4rem)] md:-mx-8 md:-my-8">
+      {/* Chats */}
+      <aside className={cn("absolute inset-y-0 left-0 z-30 w-72 shrink-0 flex-col border-r border-line bg-surface md:static md:flex", sideOpen ? "flex" : "hidden")}>
+        <div className="flex items-center gap-2 px-4 pt-4">
+          <Stethoscope className="h-5 w-5 text-accent" aria-hidden="true" />
+          <span className="font-semibold">Tara</span>
+          <span className="text-xs text-ink-3">theatre assistant</span>
         </div>
-        <Badge variant="teal">Cited answers</Badge>
-      </div>
-
-      <PageHeader
-        eyebrow="Assistant"
-        title="Ask the assistant"
-        description="Ask about a patient, a case or what happened in theatre. Every answer cites the record it came from."
-      />
-
-      {/* THREE-COLUMN WORKSPACE: Conversations / Chat / Context Panel */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 min-h-[660px] items-start">
-        {/* =========================================================================
-            LEFT COLUMN (3 COLS): Conversation History & Sessions
-           ========================================================================= */}
-        <div className="lg:col-span-3 space-y-4">
-          <div className="rounded-xl bg-surface border border-line p-4 flex flex-col h-[660px]">
-            <div className="flex items-center justify-between pb-3 border-b border-line">
-              <div>
-                <p className="text-xs font-medium text-accent">Sessions</p>
-                <h3 className="font-semibold text-xs text-ink mt-0.5">Conversations</h3>
-              </div>
-              <Button variant="secondary" size="sm" onClick={handleNewConversation} className="h-7 text-xs">
-                <RxPlus className="mr-1" /> New
-              </Button>
+        <button type="button" onClick={newChat} className="mx-3 mt-4 flex items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm font-medium hover:bg-inset">
+          <Plus className="h-4 w-4" aria-hidden="true" /> New chat
+        </button>
+        <label className="mx-3 mt-4 text-xs text-ink-3" htmlFor="tara-case">Patient and case</label>
+        <select id="tara-case" value={currentCaseId} onChange={(e) => { setCaseId(e.target.value); setActiveId(null); }}
+          className="mx-3 mt-1 h-10 rounded-xl border border-line bg-inset px-3 text-sm text-ink">
+          {groups.map(([label, list]) => list.length > 0 && (
+            <optgroup key={label} label={label}>
+              {list.map((x) => <option key={x.id} value={x.id}>{patientById(x.patientId)?.name ?? x.id} · {x.procedure}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <p className="mx-4 mt-5 text-xs text-ink-3">Recent</p>
+        <nav className="mt-1 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3" aria-label="Recent chats">
+          {chats.length === 0 && <p className="px-2 py-2 text-sm text-ink-3">Your questions will appear here.</p>}
+          {chats.map((x) => (
+            <div key={x.id} className={cn("group flex items-center rounded-lg", x.id === activeId ? "bg-inset" : "hover:bg-inset/60")}>
+              <button type="button" onClick={() => { setActiveId(x.id); setSideOpen(false); }} className="min-w-0 flex-1 px-2.5 py-2 text-left">
+                <span className="block truncate text-sm">{x.title}</span>
+                <span className="block truncate text-xs text-ink-3">{patientById(caseById(x.caseId)?.patientId ?? "")?.name ?? x.caseId}</span>
+              </button>
+              <button type="button" aria-label={`Delete chat: ${x.title}`} onClick={() => { update((all) => all.filter((y) => y.id !== x.id)); if (x.id === activeId) setActiveId(null); }}
+                className="mr-1 rounded-md p-1.5 text-ink-3 opacity-0 hover:text-critical focus-visible:opacity-100 group-hover:opacity-100">
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
+          ))}
+        </nav>
+        <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink-3">Tara answers only from this case&rsquo;s record and names where each answer came from. Check before acting.</p>
+      </aside>
 
-            <div className="py-3">
-              <div className="relative">
-                <RxMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-2" />
-                <Input
-                  value={convSearch}
-                  onChange={(e) => setConvSearch(e.target.value)}
-                  placeholder="Search chats..."
-                  className="pl-9 h-9 text-xs rounded-xl bg-inset border-line text-ink"
-                />
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-              {filteredConversations.map((conv) => {
-                const isActive = conv.id === activeConvId;
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => setActiveConvId(conv.id)}
-                    className={cn(
-                      "w-full text-left p-3 rounded-xl transition-all text-xs space-y-1 block",
-                      isActive
-                        ? "bg-elevated border border-line text-ink font-semibold"
-                        : "text-ink-2 hover:bg-inset hover:text-ink",
-                    )}
-                  >
-                    <div className="flex items-center justify-between font-mono text-[11px] text-ink-2">
-                      <span>{conv.caseId}</span>
-                      <span>{conv.updatedAt}</span>
-                    </div>
-                    <p className="truncate text-xs font-medium leading-snug">{conv.title}</p>
-                    <p className="text-[11px] text-ink-2 truncate">
-                      {conv.messages[conv.messages.length - 1]?.text.slice(0, 45)}...
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Case Switcher in Bottom */}
-            <div className="pt-3 border-t border-line mt-auto">
-              <label className="text-xs text-ink-2 block mb-1.5">
-                Active Surgical Case Target
-              </label>
-              <Select
-                value={selectedCaseId}
-                onChange={(e) => setSelectedCaseId(e.target.value)}
-                className="h-9 text-xs font-medium bg-inset border-line text-ink"
-              >
-                {orderedCases.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id} — {c.procedure}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-        </div>
-
-        {/* =========================================================================
-            MIDDLE COLUMN (6 COLS): Main Chat Conversation Area
-           ========================================================================= */}
-        <div className="lg:col-span-6 flex flex-col">
-          <div className="rounded-xl bg-surface border border-line flex flex-col h-[660px] overflow-hidden">
-            {/* Header with Case Label */}
-            <div className="p-4 border-b border-line flex items-center justify-between bg-inset">
-              <div className="flex items-center gap-2.5">
-                <RxChatBubble className="text-accent h-4 w-4" />
-                <span className="text-sm font-semibold text-ink truncate max-w-sm">{activeConv?.title}</span>
-              </div>
-              <span className="font-mono text-xs font-semibold text-accent bg-surface border border-line px-3 py-1 rounded-full">
-                {selectedCase?.orRoom}
-              </span>
-            </div>
-
-            {/* Suggested Question Chips */}
-            <div className="p-3 border-b border-line bg-inset/50 flex flex-wrap gap-2 text-xs">
-              {[
-                "Summarize patient history",
-                "Show surgical plan",
-                "Check incomplete checklist items",
-                "Summarize recent case events",
-                "Show pending documentation",
-              ].map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => handleSendMessage(q)}
-                  className="rounded-full bg-surface hover:bg-elevated border border-line px-3 py-1 text-xs text-accent font-medium transition-all active:scale-[0.98]"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-
-            {/* Messages Scroll Area */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {activeConv?.messages.map((msg) => {
-                const isAssistant = msg.role === "assistant";
-                return (
-                  <div
-                    key={msg.id}
-                    className={cn(
-                      "flex gap-3 text-xs",
-                      isAssistant ? "items-start" : "items-start flex-row-reverse",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-mono font-semibold",
-                        isAssistant
-                          ? "bg-accent/15 border border-accent/30 text-accent"
-                          : "bg-white/[0.08] text-ink",
-                      )}
-                    >
-                      {isAssistant ? "AI" : "Dr"}
-                    </span>
-
-                    <div
-                      className={cn(
-                        "max-w-[85%] rounded-xl p-4 space-y-2 leading-relaxed shadow-sm",
-                        isAssistant
-                          ? "bg-inset border border-accent/30 text-ink"
-                          : "bg-elevated border border-line text-ink",
-                      )}
-                    >
-                      <div className="flex items-center justify-between text-[11px] text-ink-2 pb-1 border-b border-line">
-                        <span className="text-xs font-medium text-accent">
-                          {isAssistant ? "OT Copilot AI" : "Dr. Amina Haddad"}
-                        </span>
-                        <span className="font-mono text-[11px]">{msg.time}</span>
-                      </div>
-
-                      {/* Warnings if any */}
-                      {msg.warnings && msg.warnings.length > 0 && (
-                        <div className="rounded-xl bg-critical/10 border border-critical/30 p-2.5 text-critical text-xs font-semibold space-y-0.5">
-                          {msg.warnings.map((w, idx) => (
-                            <p key={idx} className="flex items-center gap-1.5">
-                              <RxExclamationTriangle className="h-3.5 w-3.5 shrink-0" /> {w}
-                            </p>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="text-xs space-y-2 whitespace-pre-line text-ink">
-                        {msg.text}
-                      </div>
-
-                      {/* Source Citations */}
-                      {msg.citations && msg.citations.length > 0 && (
-                        <div className="pt-2 border-t border-line flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-ink-2">
-                          <span>Sources:</span>
-                          {msg.citations.map((c, idx) => (
-                            <span key={idx} className="text-accent font-semibold underline">
-                              {c}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Input Bar */}
-            <div className="p-3.5 border-t border-line bg-inset">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSendMessage();
-                }}
-                className="flex items-center gap-2"
-              >
-                <Input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask a clinical question regarding the patient or theatre events..."
-                  className="h-10 min-w-0 text-xs flex-1 rounded-xl px-4 bg-surface border-line text-ink"
-                />
-                <Button type="submit" variant="primary" size="icon" aria-label="Send question" className="h-10 w-10 rounded-xl shrink-0">
-                  <RxPaperPlane className="h-4 w-4" />
-                </Button>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        {/* =========================================================================
-            RIGHT COLUMN (3 COLS): Current Patient & Case Context Panel
-           ========================================================================= */}
-        <div className="lg:col-span-3 space-y-4">
-          <div className="rounded-xl bg-surface border border-line p-5 space-y-4">
-            <div>
-              <p className="text-xs font-medium text-accent">Active Grounding</p>
-              <h3 className="font-semibold text-xs text-ink mt-0.5">Case Context</h3>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              {patient && selectedCase ? (
-                <>
-                  <div className="p-3.5 rounded-xl bg-inset border border-line space-y-1">
-                    <span className="text-xs text-ink-2 block">Patient Identity</span>
-                    <Link href={`/patients/${patient.id}`} className="font-display text-xl text-ink hover:text-accent block truncate">
-                      {patient.name}
-                    </Link>
-                    <p className="font-mono text-xs text-ink-2 mt-0.5">
-                      {patient.id} · {ageFromDob(patient.dob)}y {patient.gender[0]} · {patient.bloodGroup}
-                    </p>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-inset border border-line space-y-1">
-                    <span className="text-xs text-ink-2 block">Planned Procedure</span>
-                    <p className="font-semibold text-xs text-ink">{selectedCase.procedure}</p>
-                    <p className="text-[11px] text-ink-2 mt-0.5">
-                      Room: {selectedCase.orRoom} · {selectedCase.surgeon}
-                    </p>
-                  </div>
-
-                  {patient.allergies.length > 0 && (
-                    <div className="rounded-xl bg-critical/10 border border-critical/30 p-3 text-xs">
-                      <span className="text-xs font-medium text-critical block mb-1">
-                        Allergies Alert
-                      </span>
-                      {patient.allergies.map((a) => (
-                        <p key={a.id} className="text-xs text-ink">
-                          • {a.allergen} ({a.severity})
-                        </p>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="p-3.5 rounded-xl bg-inset border border-line space-y-1">
-                    <span className="text-xs text-ink-2 block">Checklist Readiness</span>
-                    <div className="flex items-center justify-between text-xs pt-0.5">
-                      <span className="font-mono font-semibold text-ink">
-                        {selectedCase.checklist.filter((c) => c.completed).length} / {selectedCase.checklist.length} Verified
-                      </span>
-                      <Badge variant={selectedCase.checklist.every((c) => c.completed) ? "success" : "warning"}>
-                        {selectedCase.checklist.every((c) => c.completed) ? "Cleared" : "Incomplete"}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-inset border border-line space-y-1">
-                    <span className="text-xs text-ink-2 block">Events Logged</span>
-                    <p className="font-mono text-xs text-ink font-semibold">{events.length} detected events</p>
-                    <p className="text-[11px] text-ink-2 truncate">Latest: {events[events.length - 1]?.description || "None"}</p>
-                  </div>
-
-                  <div className="pt-2">
-                    <ButtonLink
-                      href={`/operating-room/${selectedCase.id}`}
-                      variant="primary"
-                      size="sm"
-                      className="w-full justify-center"
-                    >
-                      Open Live Console
-                    </ButtonLink>
-                  </div>
-                </>
-              ) : (
-                <p className="text-ink-2 text-xs py-4 text-center">No case selected.</p>
+      {/* Conversation */}
+      <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
+        <header className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+          <button type="button" className="rounded-lg p-1.5 hover:bg-inset md:hidden" aria-label="Show chats" onClick={() => setSideOpen((v) => !v)}><PanelLeft className="h-5 w-5" aria-hidden="true" /></button>
+          {c && p ? (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{p.name} <span className="text-ink-3">· {ageFromDob(p.dob)} y · {c.procedure} · {c.orRoom}</span></p>
+              {p.allergies.length > 0 && (
+                <p className="truncate text-xs text-critical"><ShieldAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />Allergy: {p.allergies.map((a) => `${a.allergen} (${a.severity})`).join(", ")}</p>
               )}
             </div>
-          </div>
+          ) : <div className="flex-1" />}
+          <button type="button" onClick={() => { setVoice((v) => !v); stopSpeaking(); }} aria-pressed={voice} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-ink-2 hover:bg-inset">
+            {voice ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />} {voice ? "Spoken replies on" : "Spoken replies off"}
+          </button>
+        </header>
+
+        <div ref={scroller} className="flex-1 overflow-y-auto">
+          {messages.length === 0 ? (
+            <div className="mx-auto flex max-w-3xl flex-col items-center px-4 pt-10 pb-6 text-center md:pt-16">
+              <VoiceOrb state={state} getLevel={orbLevel} size={120} dim={!mic && state === "idle"} />
+              <h1 className="mt-6 text-3xl font-semibold tracking-tight">{greet}, Dr. {surname}</h1>
+              <Ecg className="mt-2 h-6 w-56 text-accent/70" />
+              <p className="mt-2 max-w-md text-ink-2">{p ? <>Ask about <strong className="font-medium text-ink">{p.name}</strong>&rsquo;s {c?.status === "in_progress" ? "operation in progress" : "case"}. Type, or turn on the mic and say &ldquo;Tara&rdquo;.</> : "Pick a case to begin."}</p>
+              <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {SUGGEST.map((s) => (
+                  <button key={s.title} type="button" onClick={() => void ask(s.q)} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-colors hover:border-accent/50 hover:bg-inset">
+                    <s.icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                    <span><span className="block text-sm font-medium">{s.title}</span><span className="block text-sm text-ink-3">{s.q}</span></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <ol className="mx-auto max-w-3xl space-y-6 px-4 py-6" aria-live="polite">
+              {messages.map((m) => m.role === "doctor" ? (
+                <li key={m.id} className="flex justify-end">
+                  <p className="max-w-[80%] rounded-3xl rounded-br-lg bg-accent px-4 py-2.5 text-white">{m.text}</p>
+                </li>
+              ) : (
+                <li key={m.id} className="flex gap-3">
+                  <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><HeartPulse className="h-4 w-4" aria-hidden="true" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="mb-1.5 text-xs text-ink-3">Tara{m.ask ? ` · ${(m.ask.ms / 1000).toFixed(1)} s` : ""}</p>
+                    {m.ask ? <AnswerCard caseId={currentCaseId} ask={m.ask} /> : <p role="alert" className="text-critical">{m.error}</p>}
+                  </div>
+                </li>
+              ))}
+              {state === "thinking" && (
+                <li className="flex items-center gap-3 text-ink-3">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-accent/15 text-accent"><HeartPulse className="h-4 w-4 animate-pulse" aria-hidden="true" /></span>
+                  Checking the record…
+                </li>
+              )}
+            </ol>
+          )}
         </div>
-      </div>
+
+        {/* Composer */}
+        <div className="px-4 pb-4">
+          <form className="mx-auto flex max-w-3xl items-end gap-2 rounded-3xl border border-line bg-surface p-2 shadow-sm focus-within:border-accent/60"
+            onSubmit={(e) => { e.preventDefault(); const q = text; setText(""); void ask(q); }}>
+            {canListen && (
+              <button type="button" onClick={() => void toggleMic()} aria-pressed={mic} aria-label={mic ? "Turn the mic off" : "Turn the mic on"}
+                className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors", mic ? "bg-accent text-white" : "text-ink-2 hover:bg-inset")}>
+                {mic ? <Mic className="h-5 w-5" aria-hidden="true" /> : <MicOff className="h-5 w-5" aria-hidden="true" />}
+              </button>
+            )}
+            <textarea value={text} rows={1} onChange={(e) => setText(e.target.value)} aria-label="Ask Tara"
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+              placeholder={mic ? "Listening. Speak, or type here" : "Ask Tara about this patient"} maxLength={300}
+              className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-ink outline-none placeholder:text-ink-3" />
+            <button type="submit" aria-label="Send" disabled={!text.trim() || state === "thinking"}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-opacity disabled:opacity-30">
+              <ArrowUp className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </form>
+          <p className="mx-auto mt-2 max-w-3xl truncate text-center text-xs text-ink-3" role="status">
+            {mic ? (heardLive ? `Heard: ${heardLive}` : "Mic on. Ask directly, or say “Tara” to interrupt her.") : heardLive || "Decision support from the case record. It does not replace clinical judgement."}
+          </p>
+        </div>
+      </section>
     </div>
   );
 }

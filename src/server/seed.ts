@@ -1,12 +1,11 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
-import { DEMO_NOW, seedCases, seedEvents, seedNotes, seedNotifications, seedPatients, seedRooms } from "@/lib/mock-data";
+import { seedCases, seedEvents, seedNotes, seedNotifications, seedPatients, seedRooms } from "@/lib/mock-data";
 import { freshClock } from "./clock";
 import { KNEE_TEMPLATE, planStrings } from "./rules/templates";
-import { QUESTIONS } from "@/lib/who";
 import type { CasePlan, SurgicalCase } from "@/types";
 
-// Today's ongoing case in OR-3: a knee replacement running since 07:10, now cementing (demo clock 08:30).
+// The case in OR-3: started at 08:30, nothing done yet (demo clock 08:30).
 const ONGOING_PLAN: CasePlan = {
   steps: KNEE_TEMPLATE.steps,
   medicines: [
@@ -25,7 +24,6 @@ const ONGOING_PLAN: CasePlan = {
   tourniquetPressure: 250,
   tourniquetLimitMin: 120,
 };
-const hm = (t: string) => { const d = new Date(DEMO_NOW); const [h, m] = t.split(":").map(Number); d.setHours(h, m, 0, 0); return d.toISOString(); };
 
 /** Fills an empty database with the synthetic demo data. The lists are inserted in reverse so "newest first" reads back in the original order. */
 export function seed(d: DatabaseSync) {
@@ -40,16 +38,11 @@ export function seed(d: DatabaseSync) {
   put("rooms", seedRooms.slice().reverse()); // rooms keep their natural order
   const cases: SurgicalCase[] = seedCases.map((c) =>
     c.id === "CASE-RK01" ? { ...c, plan: KNEE_TEMPLATE, ...planStrings(KNEE_TEMPLATE), stepIndex: 0 }
-    : c.id === "CASE-2401" ? { ...c, plan: ONGOING_PLAN, ...planStrings(ONGOING_PLAN), stepIndex: ONGOING_PLAN.steps.indexOf("Cementing and implants") }
+    : c.id === "CASE-2401" ? { ...c, plan: ONGOING_PLAN, ...planStrings(ONGOING_PLAN), stepIndex: 0 }
     : { ...c, stepIndex: 0 },
   );
   put("cases", cases);
   put("events", seedEvents.filter((e) => e.caseId !== "CASE-RK01"), (e: { caseId: string }) => ({ case_id: e.caseId }));
-  const timer = d.prepare("INSERT INTO timers (case_id,kind,started_at) VALUES ('CASE-2401',?,?)");
-  timer.run("anaesthesia", hm("07:12")); timer.run("tourniquet", hm("07:24")); timer.run("incision", hm("07:31"));
-  const by = "Nurse Maria Garcia", at = hm("07:18");
-  const answers = Object.fromEntries(QUESTIONS.time_out.map((q) => [q.id, { value: true, by, at }]));
-  d.prepare("INSERT INTO checklists (case_id,kind,data) VALUES ('CASE-2401','time_out',?)").run(JSON.stringify({ caseId: "CASE-2401", kind: "time_out", answers, completedBy: by, completedAt: at }));
   put("notes", seedNotes, (n: { caseId: string }) => ({ case_id: n.caseId }));
   put("notifications", seedNotifications);
   d.prepare("INSERT INTO meta (key,value) VALUES ('rev','1'), ('clock', ?)").run(JSON.stringify(freshClock()));

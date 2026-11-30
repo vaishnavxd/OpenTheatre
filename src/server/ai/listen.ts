@@ -7,7 +7,7 @@ import * as repo from "../repo";
 import { addEvent } from "../services";
 import { ask } from "./ask";
 import { structured } from "./engine";
-import { demoListen } from "./demo";
+import { demoListen, timerFrom } from "./demo";
 import { aiMode } from "./mode";
 import { splitWake } from "@/lib/wake";
 
@@ -69,7 +69,9 @@ export async function classify(caseId: string, utterance: string): Promise<Liste
     `implants: ${plan ? plan.implants.map((i) => `${i.component} ${i.size}`).join("; ") : c.plannedImplants.join("; ")}`,
     `current step: ${(plan?.steps ?? c.planSteps ?? [])[c.stepIndex ?? 0] ?? "none"}`,
   ].join("\n");
-  const raw = aiMode() === "demo"
+  const quick = timerFrom(utterance); // a timer must start now, not after the AI has thought about it
+  const raw = quick ? demoListen(utterance, plan?.steps ?? c.planSteps ?? [], plan?.medicines)
+    : aiMode() === "demo"
     ? demoListen(utterance, plan?.steps ?? c.planSteps ?? [], plan?.medicines)
     : await structured({
         kind: "listen", caseId, schema: ListenOut, system: SYSTEM, effort: "low", timeoutMs: 30_000,

@@ -1,6 +1,8 @@
 import type { CasePlan } from "@/types";
 import { normaliseDrug } from "../rules/drugs";
 import type { Listened } from "./listen";
+import { timerFrom } from "../rules/timers";
+export { timerFrom };
 
 // AI_MODE=demo: the same four functions as the live assistant, but rule-based and offline. Deterministic, so a demo never fails.
 const ids = (record: string, prefix: string) => record.split("\n").filter((l) => l.startsWith(`[${prefix}`));
@@ -70,9 +72,8 @@ const blank = (): Listened => ({ kind: "ignore", category: null, description: ""
 export function demoListen(utterance: string, steps: string[], planMeds?: CasePlan["medicines"]): Listened {
   const t = utterance.toLowerCase().replace(/[.,!?]/g, "");
   const ev = (p: Partial<Listened>): Listened => ({ ...blank(), kind: "event", confidence: 0.9, ...p });
-  if (/tourniquet (on|inflated|up)|inflat\w* the tourniquet|tourniquet.*(inflated|up) to/.test(t)) return ev({ category: "device", description: "Tourniquet on", timer: { kind: "tourniquet", action: "start" } });
-  if (/tourniquet (off|down|released)|releas\w* the tourniquet/.test(t)) return ev({ category: "device", description: "Tourniquet off", timer: { kind: "tourniquet", action: "stop" } });
-  if (/knife to skin|(start\w*|making) the incision/.test(t)) return ev({ category: "milestone", description: "Incision", step: "Incision", timer: { kind: "incision", action: "start" } });
+  const timer = timerFrom(t);
+  if (timer) return ev(timer);
   const med = t.match(/(\w+)\s+(?:grams?|g|milligrams?|mg|micrograms?|mcg)\b/);
   const drug = normaliseDrug(t);
   if (drug && med) {

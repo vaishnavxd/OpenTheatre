@@ -1,6 +1,7 @@
 "use client";
 
 // Today: the next thing to do, the numbers that matter, the live case, the day's list, rooms and recent entries.
+import { Elapsed } from "@/components/shared/elapsed";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, CheckCircle2, FileText, MonitorDot, Plus } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
@@ -9,8 +10,7 @@ import { CaseStatusBadge, EventStatusBadge } from "@/components/shared/status";
 import { Badge, ButtonLink } from "@/components/ui";
 import { HOSPITAL_NAME } from "@/lib/mock-data";
 import { caseReadiness } from "@/lib/readiness";
-import { useAppData, useDemoNow } from "@/lib/store";
-import { elapsed } from "@/lib/use-clock";
+import { useAppData } from "@/lib/store";
 import { formatTime, isSameDay } from "@/lib/utils";
 import { EVENT_CATEGORY_LABELS, type OrRoomStatus, type SurgicalCase } from "@/types";
 
@@ -19,7 +19,6 @@ const ROOM_LABEL: Record<OrRoomStatus, string> = { available: "Free", in_use: "I
 
 export default function DashboardPage() {
   const { cases, events, notes, rooms, timers, patientById, caseById, now } = useAppData();
-  const liveNow = useDemoNow(1000);
 
   const today = cases
     .filter((c) => isSameDay(c.scheduledAt, now))
@@ -100,7 +99,7 @@ export default function DashboardPage() {
                 {running && (
                   <div className="text-right">
                     <p className="text-[13px] text-ink-2">Since incision</p>
-                    <p className="font-mono text-[28px] font-semibold tabular-nums">{incision ? elapsed(incision.startedAt, liveNow, incision.stoppedAt) : "–"}</p>
+                    <p className="font-mono text-[28px] font-semibold tabular-nums">{incision ? <Elapsed start={incision.startedAt} end={incision.stoppedAt} /> : "–"}</p>
                   </div>
                 )}
               </div>

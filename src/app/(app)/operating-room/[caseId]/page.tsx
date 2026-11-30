@@ -68,7 +68,7 @@ const SURGICAL_PHASES = [
 ];
 
 const INITIAL_TRANSCRIPTS = [
-  { id: "tr-1", time: "08:12:10", speaker: "Dr. Haddad (Surgeon)", text: "Team ready. Initiating WHO Time-Out for Margaret Thompson, right total knee arthroplasty." },
+  { id: "tr-1", time: "08:12:10", speaker: "Dr. Haddad (Surgeon)", text: "Team ready. Initiating WHO Time-Out for Sunita Deshpande, right total knee arthroplasty." },
   { id: "tr-2", time: "08:12:35", speaker: "Dr. Rodriguez (Anesthetist)", text: "Airway secured, patient stable. Clindamycin 900 mg given 15 minutes ago." },
   { id: "tr-3", time: "08:14:02", speaker: "Claire Evans (Scrub Nurse)", text: "Instruments and sponges accounted for. Baseline count ten sponges, two needle packs." },
   { id: "tr-4", time: "08:16:45", speaker: "Dr. Haddad (Surgeon)", text: "Mark verified on right knee. Skin incision begun with ten blade." },

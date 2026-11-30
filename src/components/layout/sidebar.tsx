@@ -44,7 +44,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "Patients", href: "/patients", icon: Users, color: "green" },
   { label: "Cases", href: "/surgical-cases", icon: CalendarDays, color: "red" },
   { label: "Notes", href: "/documentation", icon: FileText, color: "teal" },
-  { label: "Assistant", href: "/assistant", icon: MessageCircle, color: "purple" },
+  { label: "Tara", href: "/assistant", icon: MessageCircle, color: "purple" },
 ];
 const MORE_NAV_ITEMS: NavItem[] = [
   { label: "Pre-op lists", href: "/planning", icon: ClipboardCheck, color: "orange" },

@@ -93,7 +93,7 @@ export function LiveCasePanel() {
       {/* Patient strip */}
       <div data-enter className="grid grid-cols-2 gap-px border-b border-line bg-line opacity-0 sm:grid-cols-4">
         {[
-          ["Patient", "M. Thompson, 68 F"],
+          ["Patient", "S. Deshpande, 69 F"],
           ["Allergy", "Penicillin, latex"],
           ["Plan", "Femoral 4 · Tibial 3"],
           ["Tourniquet", tourniquet],

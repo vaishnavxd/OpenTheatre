@@ -1,8 +1,9 @@
 "use client";
 
 // Wall display for a TV or projector (design size 1920x1080, read from 3 metres). Everything here is live data.
+import { Elapsed } from "@/components/shared/elapsed";
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Check, WifiOff } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
 import { AlertBanner } from "@/components/shared/alert-banner";
@@ -15,7 +16,6 @@ import { WhoChecklistDialog } from "@/components/shared/who-checklist";
 import { Button, ButtonLink, Dialog } from "@/components/ui";
 import { api } from "@/lib/api";
 import { speak } from "@/lib/voice-out";
-import { elapsed } from "@/lib/use-clock";
 import { useAppData, useDemoNow } from "@/lib/store";
 import { ageFromDob, formatTime } from "@/lib/utils";
 import type { CaseTimer, TimerKind } from "@/types";
@@ -30,7 +30,9 @@ const TIMERS: { kind: TimerKind; label: string }[] = [
 
 export default function WallDisplay() {
   const { caseId } = useParams<{ caseId: string }>();
-  const { caseById, patientById, eventsForCase, alertsForCase, timersForCase, setStep, timerAction, ackAlert, online, endSession } = useAppData();
+  const { caseById, patientById, eventsForCase, alertsForCase, timersForCase, setStep, timerAction, ackAlert, online, endSession, checklists } = useAppData();
+  const router = useRouter();
+  const [cam, setCam] = useState<"tray" | "field">("tray");
   const now = useDemoNow(1000);
   const [said, setSaid] = useState<Said | null>(null);
   const [who, setWho] = useState<"time_out" | "sign_out" | null>(null);
@@ -48,6 +50,9 @@ export default function WallDisplay() {
   }, [caseAlerts]);
   const c = caseById(caseId);
   const patient = c && patientById(c.patientId);
+  // once this screen ends the case (straight away, or after a reason was given), go to the note
+  const endedHere = useRef(false);
+  useEffect(() => { if (endedHere.current && c?.status === "completed") router.push(`/documentation/${caseId}`); }, [c?.status, caseId, router]);
   // everything said in the room that is not for Tara: suggested to the nurse as a record entry
   async function logRoom(text: string) {
     try {
@@ -67,6 +72,9 @@ export default function WallDisplay() {
   const record = eventsForCase(caseId).filter((e) => e.status !== "rejected").reverse().slice(0, 12);
   const limit = c.plan?.tourniquetLimitMin ?? 60;
   const live = c.status === "in_progress";
+  const doneAt = (k: "time_out" | "sign_out") => checklists.find((w) => w.caseId === caseId && w.kind === k && w.completedAt)?.completedAt;
+  // the one checklist the team should do next, so nobody has to remember which button
+  const nextCheck = !doneAt("time_out") ? "time_out" : current >= steps.length - 2 && !doneAt("sign_out") ? "sign_out" : null;
 
   return (
     <div className="space-y-5 py-2">
@@ -103,12 +111,13 @@ export default function WallDisplay() {
             <h2 className="text-2xl text-ink-2">Step {steps.length ? current + 1 : "–"} of {steps.length || "–"}</h2>
             {live && current < steps.length - 1 && <Button size="sm" variant="secondary" onClick={() => setStep(caseId, { advance: true })}>Next step</Button>}
           </div>
-          {live && (
-            <div className="mb-3 grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => setWho("time_out")}>Time out</Button>
-              <Button variant="secondary" onClick={() => setWho("sign_out")}>Sign out</Button>
-            </div>
+          {live && nextCheck && (
+            <Button size="lg" className="mb-3 w-full" onClick={() => setWho(nextCheck)}>{nextCheck === "time_out" ? "Do the time out" : "Do the sign out"}</Button>
           )}
+          <p className="mb-3 flex flex-wrap gap-x-4 text-lg text-ink-3">
+            <span className={doneAt("time_out") ? "text-ok-ink" : ""}>Time out {doneAt("time_out") ? `✓ ${formatTime(doneAt("time_out")!)}` : "not done"}</span>
+            <span className={doneAt("sign_out") ? "text-ok-ink" : ""}>Sign out {doneAt("sign_out") ? `✓ ${formatTime(doneAt("sign_out")!)}` : "not done"}</span>
+          </p>
           {steps.length === 0 && <p className="text-xl text-ink-3">No steps in the plan.</p>}
           <ol className="space-y-1">
             {steps.map((s, i) => {
@@ -116,7 +125,7 @@ export default function WallDisplay() {
               const isNow = i === current;
               return (
                 <li key={s} aria-current={isNow ? "step" : undefined}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2 ${isNow ? "bg-accent text-3xl font-semibold text-white" : done ? "text-2xl text-ink-3" : "text-2xl text-ink-2"}`}>
+                  className={`flex items-center gap-3 rounded-lg px-3 py-1.5 ${isNow ? "bg-accent text-2xl font-semibold text-white" : done ? "text-xl text-ink-3" : "text-xl text-ink-2"}`}>
                   {done ? <Check className="h-6 w-6 shrink-0 text-ok" aria-label="Done" /> : <span className="w-6 shrink-0 text-center font-mono text-xl tabular-nums">{i + 1}</span>}
                   {s}
                 </li>
@@ -136,14 +145,14 @@ export default function WallDisplay() {
                 <div key={kind} className="rounded-xl border border-line bg-surface p-4">
                   <p className="text-2xl text-ink-2">{label}</p>
                   <p aria-label={`${label} timer`} className={`mt-1 font-mono text-5xl font-semibold tabular-nums ${tone} ${t && !running ? "text-ink-3" : ""}`}>
-                    {t ? elapsed(t.startedAt, now, t.stoppedAt) : "–"}
+                    {t ? <Elapsed start={t.startedAt} end={t.stoppedAt} /> : "–"}
                   </p>
                   <p className="mt-1 min-h-6 text-lg text-ink-3">
                     {kind === "tourniquet" ? (running ? `${c.plan?.tourniquetPressure ?? ""} mmHg · alert ${limit} min` : t ? "off" : "") : t && !running ? "stopped" : ""}
                   </p>
-                  {kind === "tourniquet" && live && (
-                    <Button className="mt-2" size="sm" variant="secondary" onClick={() => timerAction(caseId, "tourniquet", running ? "stop" : "start")}>
-                      Tourniquet {running ? "off" : "on"}
+                  {live && (
+                    <Button className="mt-2" size="sm" variant={running ? "secondary" : "primary"} onClick={() => timerAction(caseId, kind, running ? "stop" : "start")}>
+                      {running ? (kind === "incision" ? "Closing" : `${label} off`) : t && kind === "incision" ? "Restart" : `${label} ${kind === "incision" ? "now" : "on"}`}
                     </Button>
                   )}
                 </div>
@@ -182,24 +191,24 @@ export default function WallDisplay() {
           </ul>
         </section>
       </div>
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-12" aria-label="Cameras">
-        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-5">
-          <h2 className="mb-3 text-2xl text-ink-2">Camera 1 · Surgical field</h2>
-          <CameraPanel cam="field" />
+      <section className="rounded-xl border border-line bg-surface p-5" aria-label="Cameras">
+        <div role="tablist" className="mb-4 inline-flex gap-1 rounded-xl border border-line bg-inset p-1">
+          {([["tray", "Instrument tray"], ["field", "Surgical field"]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={cam === k} onClick={() => setCam(k)}
+              className={`rounded-lg px-5 py-2 text-xl font-medium ${cam === k ? "bg-surface text-ink shadow-sm" : "text-ink-2"}`}>{l}</button>
+          ))}
         </div>
-        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-7">
-          <h2 className="mb-3 text-2xl text-ink-2">Camera 2 · Instrument tray</h2>
-          <TrayCamera caseId={caseId} wall />
-        </div>
-        <div className="rounded-xl border border-line bg-surface p-5 xl:col-span-12">
-          <h2 className="mb-3 text-2xl text-ink-2">Instruments</h2>
-          <InstrumentTray caseId={caseId} wall />
-        </div>
+        {cam === "tray" ? (
+          <div className="space-y-5">
+            <TrayCamera caseId={caseId} wall />
+            <InstrumentTray caseId={caseId} wall />
+          </div>
+        ) : <CameraPanel cam="field" />}
       </section>
       {dialog}
       <Dialog open={ending} onClose={() => setEnding(false)} title="End this case?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Keep going</Button><Button variant="danger" onClick={async () => { setEnding(false); await guard((reason) => endSession(caseId, reason ? { reason } : undefined), "The instrument count is not complete", "End case anyway"); }}>End case</Button></>}>
-        <p className="text-sm text-ink-2">The timers stop and the room goes to cleaning. The record stays open for the note. Count the instruments out first.</p>
+        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Keep going</Button><Button variant="danger" onClick={async () => { setEnding(false); endedHere.current = true; await guard((reason) => endSession(caseId, reason ? { reason } : undefined), "The instrument count is not complete", "End case anyway"); }}>End case</Button></>}>
+        <p className="text-sm text-ink-2">The timers stop and Tara drafts the operation note straight away. Count the instruments out first.</p>
       </Dialog>
       {who && <WhoChecklistDialog caseId={caseId} kind={who} open onClose={() => setWho(null)} large />}
     </div>

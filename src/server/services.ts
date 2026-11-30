@@ -1,4 +1,5 @@
 import "server-only";
+import { timerFrom } from "./rules/timers";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   Actor, Alert, CasePlan, ChecklistItem, EventCategory, EventPayload, EventSource, NewCaseInput, NewPatientInput,
@@ -204,7 +205,7 @@ function applyEventSideEffects(d: DatabaseSync, event: SurgicalEvent) {
   const steps = c?.plan?.steps ?? c?.planSteps;
   if (c && p?.step && steps) {
     const i = steps.findIndex((s) => s.toLowerCase() === p.step!.toLowerCase());
-    if (i >= 0) repo.saveCase(d, { ...c, stepIndex: i });
+    if (i >= 0 && (!p.timer || i > (c.stepIndex ?? 0))) repo.saveCase(d, { ...c, stepIndex: i });
     if (p.step.toLowerCase() === "incision") repo.startTimer(d, event.caseId, "incision", event.timestamp);
   }
 }
@@ -226,6 +227,10 @@ export function createEvent(d: DatabaseSync, actor: Actor, caseId: string, input
   const at = input.at ? new Date(input.at) : now;
   if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime() + 60_000) throw new HttpError(400, "invalid_body", "Event time must be a valid time in the past");
   const confirmed = input.source === "manual" || input.source === "system";
+  if (!input.payload?.timer) { // "Tourniquet on" typed by hand still runs the timer
+    const t = timerFrom(input.description);
+    if (t?.timer) input = { ...input, payload: { ...input.payload, timer: t.timer, ...(t.step ? { step: t.step } : {}) } };
+  }
   const event: SurgicalEvent = {
     id: nextId(d, "events", "EV-"), caseId, patientId: c.patientId, timestamp: at.toISOString(), description: input.description,
     category: input.category, source: input.source, confidence: input.confidence ?? 1, status: confirmed ? "confirmed" : "pending",
@@ -241,6 +246,8 @@ export function createEvent(d: DatabaseSync, actor: Actor, caseId: string, input
     if (blocking) { event.status = "pending"; delete event.verifiedBy; delete event.verifiedAt; repo.saveEvent(d, event); }
     else { applyEventSideEffects(d, event); alerts.push(...runCaseRules(d, caseId)); }
   }
+  // a heard timer runs from the moment it was said; the entry itself still waits for the nurse, and a reject takes it back
+  if (event.status === "pending" && event.payload?.timer) (event.payload.timer.action === "start" ? repo.startTimer : repo.stopTimer)(d, caseId, event.payload.timer.kind, event.timestamp);
   audit(d, actor, "event.add", "event", event.id, undefined, event);
   return { event, alerts };
 }
@@ -269,11 +276,13 @@ export function confirmEvent(actor: Actor, id: string, override?: { reason: stri
 }
 
 export function rejectEvent(actor: Actor, id: string, reason?: string) {
-  return write(["events", "alerts"], (d) => {
+  return write(["events", "alerts", "timers"], (d) => {
     const before = repo.getEvent(d, id) ?? notFound("Event", id);
     if (before.status !== "pending") throw new HttpError(409, "conflict", `Only a pending entry can be rejected (this one is ${before.status}). Edit it instead.`);
     const event: SurgicalEvent = { ...before, status: "rejected", rejectReason: reason, verifiedBy: actor.name, verifiedAt: iso(d) };
     repo.saveEvent(d, event);
+    const tm = before.payload?.timer;
+    if (tm) repo.undoTimer(d, before.caseId, tm.kind, tm.action, before.timestamp);
     for (const a of repo.caseAlerts(d, before.caseId)) if (a.eventId === id && a.status === "open") repo.saveAlert(d, { ...a, status: "resolved" });
     audit(d, actor, "event.reject", "event", id, before, event);
     return { event, caseId: before.caseId };
@@ -303,6 +312,8 @@ export function editEvent(actor: Actor, id: string, patch: Partial<Pick<Surgical
 }
 
 // ---------- timers, steps, alerts ----------
+// the plan step a timer button means, when the plan has it (moves the step forward, never back)
+const TIMER_STEP: Record<string, string> = { "anaesthesia:start": "Anaesthesia", "tourniquet:start": "Tourniquet on", "incision:start": "Incision", "tourniquet:stop": "Tourniquet off", "incision:stop": "Closure and counts" };
 const TIMER_LABEL: Record<TimerKind, string> = { anaesthesia: "Anaesthesia", incision: "Incision", tourniquet: "Tourniquet" };
 export function timerAction(actor: Actor, caseId: string, kind: TimerKind, action: "start" | "stop") {
   const c = repo.getCase(db(), caseId) ?? notFound("Case", caseId);
@@ -310,7 +321,7 @@ export function timerAction(actor: Actor, caseId: string, kind: TimerKind, actio
   const description = kind === "incision" ? (action === "start" ? "Incision" : "Closure started") : `${TIMER_LABEL[kind]} ${action === "start" ? "on" : "off"}${pressure}`;
   return addEvent(actor, caseId, {
     category: kind === "tourniquet" ? "device" : "milestone", description, source: "manual",
-    payload: { timer: { kind, action }, ...(kind === "incision" && action === "start" ? { step: "Incision" } : {}) },
+    payload: { timer: { kind, action }, ...(TIMER_STEP[`${kind}:${action}`] ? { step: TIMER_STEP[`${kind}:${action}`] } : {}) },
   });
 }
 

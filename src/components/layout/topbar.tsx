@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   "surgical-cases": "Surgical Cases",
   planning: "Planning",
   "operating-room": "Operating Room",
-  assistant: "Clinical Assistant",
+  assistant: "Tara",
   "event-timeline": "Event Timeline",
   documentation: "Documentation",
   reports: "Reports",

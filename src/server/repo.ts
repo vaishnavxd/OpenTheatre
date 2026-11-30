@@ -56,6 +56,11 @@ export const startTimer = (d: DatabaseSync, caseId: string, kind: TimerKind, at:
 export const stopTimer = (d: DatabaseSync, caseId: string, kind: TimerKind, at: string) =>
   d.prepare("UPDATE timers SET stopped_at=? WHERE case_id=? AND kind=? AND stopped_at IS NULL").run(at, caseId, kind);
 
+/** Takes back a timer change made from an entry the nurse rejected. */
+export const undoTimer = (d: DatabaseSync, caseId: string, kind: TimerKind, action: "start" | "stop", at: string) =>
+  action === "start" ? d.prepare("DELETE FROM timers WHERE case_id=? AND kind=? AND started_at=?").run(caseId, kind, at)
+    : d.prepare("UPDATE timers SET stopped_at=NULL WHERE case_id=? AND kind=? AND stopped_at=?").run(caseId, kind, at);
+
 export const checklists = (d: DatabaseSync) => (d.prepare("SELECT data FROM checklists").all() as Row[]).map((r) => parse<WhoChecklist>(r));
 export const getChecklist = (d: DatabaseSync, caseId: string, kind: string) => {
   const r = d.prepare("SELECT data FROM checklists WHERE case_id=? AND kind=?").get(caseId, kind) as Row | undefined;

@@ -1,6 +1,7 @@
 "use client";
 
 // Nurse phone screen: confirm, edit or reject what the assistant heard, and add entries by hand.
+import { Elapsed } from "@/components/shared/elapsed";
 import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Camera, Plus } from "lucide-react";
@@ -12,6 +13,7 @@ import { api } from "@/lib/api";
 import { shrinkImage } from "@/lib/image";
 import { useAppData } from "@/lib/store";
 import { formatTime } from "@/lib/utils";
+import type { TimerKind } from "@/types";
 import { EVENT_CATEGORY_LABELS, type EventCategory, type SurgicalEvent } from "@/types";
 
 type Scan = { needsManual: boolean; extracted: { component: string | null; size: string | null; lot: string | null; expiry: string | null }; comparison?: { plannedSize?: string; readSize?: string; match: boolean } };
@@ -21,13 +23,15 @@ const QUICK: { label: string; category: EventCategory; hint: string }[] = [
   { label: "Implant", category: "implant", hint: "e.g. Femoral component size 5" },
   { label: "Instrument", category: "instrument_usage", hint: "e.g. Oscillating saw returned" },
   { label: "Milestone", category: "milestone", hint: "e.g. Time out completed" },
-  { label: "Device", category: "instrument_usage", hint: "e.g. Tourniquet on, 250 mmHg" },
+];
+const TIMERS: { kind: TimerKind; label: string }[] = [
+  { kind: "anaesthesia", label: "Anaesthesia" }, { kind: "tourniquet", label: "Tourniquet" }, { kind: "incision", label: "Incision" },
 ];
 const CATEGORY_CHOICES = Object.keys(EVENT_CATEGORY_LABELS).filter((k) => !k.includes("_administered") && !k.includes("_placed") && k !== "surgical_milestone" && k !== "protocol_deviation") as EventCategory[];
 
 export default function NurseScreen() {
   const { caseId } = useParams<{ caseId: string }>();
-  const { caseById, patientById, eventsForCase, alertsForCase, ackAlert, addEvent, setEventStatus, updateEvent } = useAppData();
+  const { caseById, patientById, eventsForCase, alertsForCase, ackAlert, addEvent, setEventStatus, updateEvent, timersForCase, timerAction } = useAppData();
   const { toast } = useToast();
   const { guard, dialog } = useOverride();
   const [tab, setTab] = useState<"pending" | "record">("pending");
@@ -91,6 +95,23 @@ export default function NurseScreen() {
       </div>
       <AllergyBar allergies={patient.allergies} />
       <AlertBanner alerts={alertsForCase(caseId)} onAck={(a, reason) => ackAlert(a.id, reason)} />
+
+      {c.status === "in_progress" && (
+        <section aria-label="Timers" className="grid grid-cols-3 gap-2">
+          {TIMERS.map(({ kind, label }) => {
+            const t = [...timersForCase(caseId)].reverse().find((x) => x.kind === kind);
+            const running = !!t && !t.stoppedAt;
+            return (
+              <button key={kind} type="button" aria-pressed={running} onClick={() => timerAction(caseId, kind, running ? "stop" : "start")}
+                className={`rounded-xl border p-3 text-left transition-colors ${running ? "border-accent bg-accent/15" : "border-line bg-surface"}`}>
+                <span className="block text-xs text-ink-2">{label}</span>
+                <span className="block font-mono text-xl font-semibold tabular-nums">{t ? <Elapsed start={t.startedAt} end={t.stoppedAt} /> : "–"}</span>
+                <span className={`mt-1 block text-xs font-medium ${running ? "text-accent-ink" : "text-ink-3"}`}>{running ? (kind === "incision" ? "Tap at closure" : "Tap to stop") : "Tap to start"}</span>
+              </button>
+            );
+          })}
+        </section>
+      )}
 
       <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
         {([["pending", `To confirm (${pending.length})`], ["record", `Record (${record.length})`]] as const).map(([k, label]) => (

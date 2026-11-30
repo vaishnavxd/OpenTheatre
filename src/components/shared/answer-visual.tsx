@@ -2,6 +2,7 @@
 
 // Turns the record lines an answer cites into pictures: allergy bar, live timers, implant size tiles,
 // medicine cards, event times, step progress, checklist rings. Anything without a picture falls back to the text answer.
+import { Elapsed } from "@/components/shared/elapsed";
 import { Check, CircleHelp, Clock, Pill, Sparkles } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
 import { elapsed } from "@/lib/use-clock";
@@ -209,7 +210,7 @@ export function AnswerVisual({ caseId, ask, wall = false }: { caseId: string; as
       out.push(
         <div key={id} className={cn("basis-full rounded-2xl border border-line bg-inset text-center", wall ? "p-6" : "p-4")}>
           <p className={cn("capitalize text-ink-3", wall ? "text-2xl" : "text-sm")}>{a} {t?.stoppedAt ? "· stopped" : "· running"}</p>
-          <p className={cn("font-mono font-semibold tabular-nums", tone, wall ? "text-8xl" : "text-5xl")}>{t ? elapsed(t.startedAt, now, t.stoppedAt) : "–"}</p>
+          <p className={cn("font-mono font-semibold tabular-nums", tone, wall ? "text-8xl" : "text-5xl")}>{t ? <Elapsed start={t.startedAt} end={t.stoppedAt} /> : "–"}</p>
           {a === "tourniquet" && t && !t.stoppedAt && (
             <div className="mx-auto mt-3 h-2 max-w-xs overflow-hidden rounded-full bg-line" aria-hidden="true">
               <div className={cn("h-full rounded-full", mins >= limit ? "bg-critical" : mins >= limit - 10 ? "bg-warn" : "bg-ok")} style={{ width: `${Math.min(100, (mins / limit) * 100)}%` }} />

@@ -73,6 +73,9 @@ interface AppDataValue {
 
 const AppDataContext = createContext<AppDataValue | null>(null);
 
+// server demo time at the last fetch, so a button can show its result before the server answers
+let synced = { now: 0, at: 0, speed: 1 };
+
 function makeRefresher(onState: (s: AppState) => void, onFail: () => void) {
   let busy = false;
   let dirty = false;
@@ -99,7 +102,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   // One fetch at a time; if changes arrive during a fetch, fetch once more after it.
   const [refresh] = useState(() =>
     makeRefresher(
-      (s) => { setState(s); setFetchedAt(performance.now()); setFailed(false); },
+      (s) => { setState(s); setFetchedAt(performance.now()); synced = { now: new Date(s.now).getTime(), at: performance.now(), speed: s.clock.speed }; setFailed(false); },
       () => setFailed(true),
     ),
   );
@@ -146,7 +149,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       updateEvent: (id: string, patch: Partial<SurgicalEvent>, reason?: string) =>
         run(async () => { await post(`/api/events/${id}`, { description: patch.description, category: patch.category, payload: patch.payload, reason: reason ?? "Corrected on screen" }, "PATCH"); }, undefined),
       setStep: (caseId: string, to: { stepIndex?: number; advance?: boolean }) => run(async () => { await post(`/api/cases/${caseId}/step`, to); }, undefined),
-      timerAction: (caseId: string, kind: TimerKind, action: "start" | "stop") => run(async () => { await post(`/api/cases/${caseId}/timers`, { kind, action }); }, undefined),
+      timerAction: async (caseId: string, kind: TimerKind, action: "start" | "stop") => {
+        // show it on this screen at once; the server's reply (about 50 ms later) replaces it with the recorded time
+        const at = new Date(synced.now + (performance.now() - synced.at) * synced.speed).toISOString();
+        setState((s) => {
+          if (!s) return s;
+          const running = s.timers.some((t) => t.caseId === caseId && t.kind === kind && !t.stoppedAt);
+          if (action === "start" && !running) return { ...s, timers: [...s.timers, { id: -Date.now(), caseId, kind, startedAt: at }] };
+          if (action === "stop" && running) return { ...s, timers: s.timers.map((t) => (t.caseId === caseId && t.kind === kind && !t.stoppedAt ? { ...t, stoppedAt: at } : t)) };
+          return s;
+        });
+        const ok = await run(async () => { await post(`/api/cases/${caseId}/timers`, { kind, action }); return true; }, false);
+        if (!ok) await refresh(); // the server refused: take the guess back
+      },
       ackAlert: (id: string, reason?: string) => run(async () => { await post(`/api/alerts/${id}/ack`, { reason }); return true; }, false),
       setClock: (opts: { speed?: number; jumpMinutes?: number; reset?: boolean }) => run(async () => { await post("/api/demo/clock", opts); }, undefined),
       ensureNote: (caseId: string) => run(async () => (await post<{ note: OperativeNote }>(`/api/cases/${caseId}/note`)).note, undefined),
@@ -159,7 +174,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead: () => run(async () => { await post("/api/notifications/read-all"); }, undefined),
       resetDemoData: () => run(async () => { await post("/api/demo/reset"); }, undefined),
     };
-  }, [run]);
+  }, [run, refresh]);
 
   const value = useMemo<AppDataValue | null>(() => {
     if (!state) return null;

@@ -162,3 +162,17 @@ test("note check: the words 'Lot numbers' are not a lot number, LOT-4471 is", ()
   assert.equal(checkNote([{ id: "s7", content: "Lot numbers: see implant stickers." }], facts).length, 0);
   assert.equal(checkNote([{ id: "s7", content: "Femoral lot LOT-9999." }], facts).length, 1);
 });
+
+test("timer phrases start and stop timers without the AI", async () => {
+  const { timerFrom } = await import("./timers.ts");
+  const k = (s: string) => { const t = timerFrom(s)?.timer; return t ? `${t.kind}:${t.action}` : "none"; };
+  assert.equal(k("Tourniquet on, two fifty"), "tourniquet:start");
+  assert.equal(k("Tourniquet is off"), "tourniquet:stop");
+  assert.equal(k("Releasing the tourniquet now"), "tourniquet:stop");
+  assert.equal(k("Spinal going in"), "anaesthesia:start");
+  assert.equal(k("Anaesthesia started"), "anaesthesia:start");
+  assert.equal(k("Anesthesia is over"), "anaesthesia:stop");
+  assert.equal(k("Knife to skin"), "incision:start");
+  assert.equal(k("Can I have the saw"), "none");
+  assert.equal(k("Anaesthesia only plan reviewed"), "none");
+});

@@ -4,6 +4,7 @@ import type { AiSource } from "@/types";
 import { demoNow } from "../db";
 import * as repo from "../repo";
 import { label, misplaced, tag, usage } from "../rules/instruments";
+import { QUESTIONS } from "@/lib/who";
 
 const hms = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const hhmm = (iso: string | Date) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -36,6 +37,7 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
     c.plannedMedicines.forEach((m, i) => add(`plan:med:${i + 1}`, "plan", "Plan: medicine", `Planned medicine: ${m}`));
     c.plannedImplants.forEach((m, i) => add(`plan:implant:${i + 1}`, "plan", "Plan: implant", `Planned implant: ${m}`));
   }
+  if (c.startedAt) add("case:times", "event", "Case times", `Case started ${hhmm(c.startedAt)}${c.endedAt ? `, ended ${hhmm(c.endedAt)} after ${mins(c.startedAt, new Date(c.endedAt))} min` : `, running for ${mins(c.startedAt, now)} min`}`);
   const steps = c.plan?.steps ?? c.planSteps;
   if (steps?.length) add("step", "plan", "Current step", `Current step ${(c.stepIndex ?? 0) + 1} of ${steps.length}: ${steps[c.stepIndex ?? 0]}`);
   for (const t of repo.caseTimers(d, caseId)) {
@@ -47,7 +49,10 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
   for (const a of repo.caseAlerts(d, caseId).filter((x) => x.status === "acknowledged"))
     add(`alert:${a.id}`, "event", a.title, `Alert acknowledged: ${a.title}${a.ackReason ? `. Reason given: "${a.ackReason}"` : ""}`);
   for (const w of repo.checklists(d).filter((x) => x.caseId === caseId && x.completedAt))
-    add(`checklist:${w.kind}`, "checklist", w.kind === "time_out" ? "Time out" : "Sign out", `${w.kind === "time_out" ? "Time out" : "Sign out"} completed ${hhmm(w.completedAt!)} by ${w.completedBy}`);
+  {
+    const said = QUESTIONS[w.kind].filter((q) => typeof w.answers[q.id]?.value === "string" && String(w.answers[q.id].value).trim()).map((q) => `${q.text.replace(/\s*\(or write none\)/i, "")}: ${w.answers[q.id].value}`);
+    add(`checklist:${w.kind}`, "checklist", w.kind === "time_out" ? "Time out" : "Sign out", `${w.kind === "time_out" ? "Time out" : "Sign out"} completed ${hhmm(w.completedAt!)} by ${w.completedBy}${said.length ? `. ${said.join(". ")}` : ""}`);
+  }
   const tick = c.checklist.filter((i) => i.completed);
   const tray = repo.getTray(d, caseId);
   if (tray) {
@@ -67,4 +72,34 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
   }
   if (c.checklist.length) add("prep", "checklist", "Pre-op checklist", `Pre-op checklist: ${tick.length} of ${c.checklist.length} done. Not done: ${c.checklist.filter((i) => !i.completed).map((i) => i.label).join("; ") || "none"}`);
   return { text: lines.join("\n"), sources };
+}
+
+const TIMER_NAME = { anaesthesia: "Anaesthesia", tourniquet: "Tourniquet", incision: "Incision to closure" } as const;
+
+/**
+ * The key times of an operation, worked out in code from the record (never by the AI), one line each.
+ * Every time and duration here also appears in buildRecord, so the note's fact check passes them.
+ */
+export function keyTimings(d: DatabaseSync, caseId: string): string[] {
+  const c = repo.getCase(d, caseId);
+  if (!c) return [];
+  const out: string[] = [];
+  if (c.startedAt) out.push(c.endedAt ? `Case: ${hhmm(c.startedAt)} to ${hhmm(c.endedAt)} (${mins(c.startedAt, new Date(c.endedAt))} min)` : `Case: started ${hhmm(c.startedAt)}, still running`);
+  for (const t of repo.caseTimers(d, caseId)) {
+    const p = t.kind === "tourniquet" && c.plan?.tourniquetPressure ? ` at ${c.plan.tourniquetPressure} mmHg` : "";
+    out.push(`${TIMER_NAME[t.kind]}${p}: ${hhmm(t.startedAt)} to ${t.stoppedAt ? `${hhmm(t.stoppedAt)} (${mins(t.startedAt, new Date(t.stoppedAt))} min)` : "not stopped"}`);
+  }
+  for (const w of repo.checklists(d).filter((x) => x.caseId === caseId && x.completedAt))
+    out.push(`${w.kind === "time_out" ? "Time out" : "Sign out"}: ${hhmm(w.completedAt!)}`);
+  const tray = repo.getTray(d, caseId);
+  if (tray) out.push(`Instrument count: in ${hhmm(tray.countInAt)}${tray.countOutAt ? `, out ${hhmm(tray.countOutAt)}${tray.missing?.length ? ` (missing ${tray.missing.map(label).join(", ")})` : " (all present)"}` : ", not counted out"}`);
+  return out;
+}
+
+/** Every confirmed entry and acknowledged alert, in time order: the note's timeline, copied straight from the record. */
+export function timeline(d: DatabaseSync, caseId: string): string[] {
+  const events = repo.caseEvents(d, caseId).filter((e) => e.status === "confirmed").sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const lines = events.map((e) => `${hhmm(e.timestamp)} ${e.description}`);
+  for (const a of repo.caseAlerts(d, caseId).filter((x) => x.status === "acknowledged")) lines.push(`Alert acknowledged: ${a.title}${a.ackReason ? `. Reason given: "${a.ackReason}"` : ""}`);
+  return lines;
 }

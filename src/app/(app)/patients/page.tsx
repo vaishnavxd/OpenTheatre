@@ -2,327 +2,122 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  RxChevronLeft,
-  RxChevronRight,
-  RxDownload,
-  RxMagnifyingGlass,
-  RxMixerVertical,
-  RxPerson,
-  RxPlus,
-} from "react-icons/rx";
-import { PageHeader } from "@/components/layout/page-header";
-import { PatientStatusBadge } from "@/components/shared/status";
+import { CalendarClock, ChevronRight, Droplet, Plus, Search, ShieldAlert, Stethoscope } from "lucide-react";
+import { ButtonLink } from "@/components/ui";
 import { useAppData } from "@/lib/store";
-import { ageFromDob, formatDate, formatTime } from "@/lib/utils";
-import {
-  Avatar,
-  Badge,
-  Button,
-  ButtonLink,
-  Card,
-  EmptyState,
-  Input,
-  Select,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  Table,
-  useToast,
-} from "@/components/ui";
-import type { PatientStatus } from "@/types";
+import { ageFromDob, cn, formatDate, formatTime } from "@/lib/utils";
+import type { Patient, SurgicalCase } from "@/types";
 
-type StatusFilter = "all" | PatientStatus;
-type SortOption = "name" | "id" | "updated" | "cases";
+const FILTERS = [["all", "All"], ["in_surgery", "In surgery"], ["admitted", "Admitted"], ["active", "Outpatients"]] as const;
+type Filter = (typeof FILTERS)[number][0];
 
-const ITEMS_PER_PAGE = 8;
+const initials = (name: string) => name.split(" ").map((w) => w[0]).slice(0, 2).join("");
+const CASE_LABEL: Record<SurgicalCase["status"], string> = { in_progress: "In surgery now", scheduled: "Next operation", completed: "Last operation", cancelled: "Cancelled" };
 
 export default function PatientsPage() {
   const { patients, cases } = useAppData();
-  const { toast } = useToast();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [sort, setSort] = useState<SortOption>("updated");
-  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState<Filter>("all");
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    const list = patients.filter((patient) => {
-      const patientCases = cases.filter((c) => c.patientId === patient.id);
-      const matchesTerm =
-        !term ||
-        patient.name.toLowerCase().includes(term) ||
-        patient.id.toLowerCase().includes(term) ||
-        patientCases.some((c) => c.procedure.toLowerCase().includes(term) || c.surgeon.toLowerCase().includes(term)) ||
-        patient.conditions.some((c) => c.name.toLowerCase().includes(term));
-      const matchesStatus = status === "all" || patient.status === status;
-      return matchesTerm && matchesStatus;
-    });
+  // each patient's case that matters most right now: the running one, else the next booked, else the latest
+  const caseOf = useMemo(() => {
+    const rank = { in_progress: 0, scheduled: 1, completed: 2, cancelled: 3 } as const;
+    const m = new Map<string, SurgicalCase>();
+    for (const c of [...cases].sort((a, b) => rank[a.status] - rank[b.status] || a.scheduledAt.localeCompare(b.scheduledAt)))
+      if (!m.has(c.patientId)) m.set(c.patientId, c);
+    return m;
+  }, [cases]);
 
-    return [...list].sort((a, b) => {
-      if (sort === "name") return a.name.localeCompare(b.name);
-      if (sort === "id") return a.id.localeCompare(b.id);
-      if (sort === "cases") {
-        const aCount = cases.filter((c) => c.patientId === a.id).length;
-        const bCount = cases.filter((c) => c.patientId === b.id).length;
-        return bCount - aCount;
-      }
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-    });
-  }, [patients, cases, query, status, sort]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const pagedPatients = filtered.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
-  );
-
-  const handleExportCSV = () => {
-    const headers = ["Patient ID", "Name", "DOB", "Gender", "Blood Group", "Status", "Allergies"];
-    const rows = filtered.map((p) => [
-      p.id,
-      `"${p.name}"`,
-      p.dob,
-      p.gender,
-      p.bloodGroup,
-      p.status,
-      `"${p.allergies.map((a) => a.allergen).join("; ")}"`,
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `ot_copilot_patients_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast({ title: "CSV Export Complete", description: `Exported ${filtered.length} patient records.` });
-  };
+  const term = query.trim().toLowerCase();
+  const shown = patients.filter((p) => {
+    const c = caseOf.get(p.id);
+    const hit = !term || [p.name, p.id, p.mrn ?? "", c?.procedure ?? "", c?.surgeon ?? "", ...p.conditions.map((x) => x.name)].some((s) => s.toLowerCase().includes(term));
+    const f = filter === "all" || (filter === "in_surgery" ? c?.status === "in_progress" : p.status === filter);
+    return hit && f;
+  });
+  const count = (f: Filter) => patients.filter((p) => f === "all" || (f === "in_surgery" ? caseOf.get(p.id)?.status === "in_progress" : p.status === f)).length;
 
   return (
-    <div className="space-y-7 max-w-[1600px] mx-auto">
-      <PageHeader
-        eyebrow="Patients"
-        title="Patients"
-        description="Admitted and scheduled surgical patients, with allergies and assigned teams."
-        actions={
-          <div className="flex items-center gap-3">
-            <Button variant="secondary" size="md" onClick={handleExportCSV} className="rounded-xl">
-              <RxDownload className="h-4 w-4 mr-1.5" aria-hidden="true" />
-              Export CSV
-            </Button>
-            <ButtonLink href="/patients/new" size="md" variant="primary" className="rounded-xl font-semibold">
-              <RxPlus className="h-4 w-4 mr-1.5" aria-hidden="true" />
-              Add Patient
-            </ButtonLink>
-          </div>
-        }
-      />
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold">Patients</h1>
+          <p className="mt-1 text-ink-2">{patients.length} patient{patients.length === 1 ? "" : "s"} under the surgical team</p>
+        </div>
+        <ButtonLink href="/patients/new"><Plus className="h-4 w-4" aria-hidden="true" /> Add patient</ButtonLink>
+      </div>
 
-      {/* Search and Filters Bar */}
-      <div className="rounded-xl bg-surface border border-line p-5">
-        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1">
-            <RxMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
-            <Input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search by patient ID, name, procedure, or diagnosed condition..."
-              className="pl-10 h-10 text-xs rounded-xl"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5 text-xs text-ink-2">
-              <span className=" text-xs font-medium text-ink-2">Status:</span>
-              <Select
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value as StatusFilter);
-                  setPage(1);
-                }}
-                className="h-10 text-xs py-0 w-40 rounded-xl"
-              >
-                <option value="all">All Patients</option>
-                <option value="admitted">Admitted</option>
-                <option value="active">Active Outpatient</option>
-                <option value="inactive">Discharged / Inactive</option>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-xs text-ink-2">
-              <span className=" text-xs font-medium text-ink-2">Sort:</span>
-              <Select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortOption)}
-                className="h-10 text-xs py-0 w-44 rounded-xl"
-              >
-                <option value="updated">Recently Updated</option>
-                <option value="name">Patient Name (A-Z)</option>
-                <option value="id">Patient ID</option>
-                <option value="cases">Number of Cases</option>
-              </Select>
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative min-w-64 flex-1">
+          <span className="sr-only">Search patients</span>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, ID, procedure or condition"
+            className="h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-4 text-ink placeholder:text-ink-3 focus:border-accent/60 focus:outline-none" />
+        </label>
+        <div role="tablist" aria-label="Filter patients" className="flex gap-1 rounded-xl border border-line bg-surface p-1">
+          {FILTERS.map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
+              className={cn("rounded-lg px-3 py-1.5 text-sm", filter === k ? "bg-inset font-medium text-ink" : "text-ink-2 hover:text-ink")}>
+              {l} <span className="text-ink-3">{count(k)}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Patient Table */}
-      <div className="rounded-xl bg-surface border border-line overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Patient</TH>
-                <TH>Age / Gender</TH>
-                <TH>Planned Procedure</TH>
-                <TH>Assigned Surgeon</TH>
-                <TH>Next Surgery</TH>
-                <TH>Status</TH>
-                <TH className="text-right">Action</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {pagedPatients.map((patient) => {
-                const patientCases = cases
-                  .filter((c) => c.patientId === patient.id)
-                  .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-                const nextCase = patientCases.find((c) => c.status === "scheduled" || c.status === "in_progress") ?? patientCases[0];
+      {shown.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-line p-10 text-center text-ink-2">No patient matches. Try another name, or clear the filter.</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {shown.map((p) => <PatientCard key={p.id} p={p} c={caseOf.get(p.id)} />)}
+        </ul>
+      )}
+    </div>
+  );
+}
 
-                return (
-                  <TR key={patient.id}>
-                    <TD>
-                      <Link
-                        href={`/patients/${patient.id}`}
-                        className="font-semibold text-ink hover:text-accent flex items-center gap-3"
-                      >
-                        <Avatar name={patient.name} size="sm" />
-                        <div>
-                          <span className="block font-sans">{patient.name}</span>
-                          <span className="font-mono text-[11px] text-ink-3 tabular-nums font-normal">{patient.id}</span>
-                        </div>
-                      </Link>
-                      {patient.allergies.length > 0 && (
-                        <div className="mt-1 flex items-center gap-1">
-                          <span className=" text-xs font-medium text-critical">
-                            ⚠ {patient.allergies.length} {patient.allergies.length === 1 ? "Allergy" : "Allergies"}
-                          </span>
-                        </div>
-                      )}
-                    </TD>
-                    <TD className="text-ink-2 tabular-nums font-mono text-xs">
-                      {ageFromDob(patient.dob)} yrs · {patient.gender} ({patient.bloodGroup})
-                    </TD>
-                    <TD>
-                      {nextCase ? (
-                        <div>
-                          <p className="font-medium text-ink text-xs truncate max-w-[200px] font-sans">{nextCase.procedure}</p>
-                          <p className="font-mono text-[11px] text-accent mt-0.5">{nextCase.orRoom}</p>
-                        </div>
-                      ) : (
-                        <span className="text-ink-3 text-xs font-sans">No active procedure</span>
-                      )}
-                    </TD>
-                    <TD className="text-ink-2 text-xs font-sans">
-                      {nextCase?.surgeon ?? "Unassigned"}
-                    </TD>
-                    <TD>
-                      {nextCase ? (
-                        <div className="tabular-nums font-mono text-xs">
-                          <p className="text-ink">{formatDate(nextCase.scheduledAt)}</p>
-                          <p className="text-[11px] text-ink-2">{formatTime(nextCase.scheduledAt)}</p>
-                        </div>
-                      ) : (
-                        <span className="text-ink-3 text-xs font-mono">—</span>
-                      )}
-                    </TD>
-                    <TD>
-                      <PatientStatusBadge status={patient.status} />
-                    </TD>
-                    <TD className="text-right">
-                      <ButtonLink
-                        href={`/patients/${patient.id}`}
-                        variant="secondary"
-                        size="sm"
-                        className="rounded-xl px-3"
-                      >
-                        View Chart
-                      </ButtonLink>
-                    </TD>
-                  </TR>
-                );
-              })}
-              {pagedPatients.length === 0 && (
-                <TR>
-                  <TD colSpan={7} className="py-12 text-center">
-                    <EmptyState
-                      icon={<RxPerson className="h-6 w-6" />}
-                      title="No patients found"
-                      description="No patient records match the applied search query."
-                      action={
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="rounded-xl"
-                          onClick={() => {
-                            setQuery("");
-                            setStatus("all");
-                            setSort("updated");
-                          }}
-                        >
-                          Clear Search
-                        </Button>
-                      }
-                    />
-                  </TD>
-                </TR>
-              )}
-            </TBody>
-          </Table>
+function PatientCard({ p, c }: { p: Patient; c?: SurgicalCase }) {
+  const live = c?.status === "in_progress";
+  return (
+    <li>
+      <Link href={`/patients/${p.id}`} className={cn("group flex h-full flex-col rounded-2xl border bg-surface p-5 transition-colors hover:border-accent/50", live ? "border-accent/40" : "border-line")}>
+        <div className="flex items-start gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent/15 text-base font-semibold text-accent" aria-hidden="true">{initials(p.name)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-lg font-semibold">
+              <span className="truncate">{p.name}</span>
+              {live && <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-ok/15 px-2 py-0.5 text-xs font-medium text-ok-ink"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ok" />In surgery</span>}
+            </p>
+            <p className="mt-0.5 text-sm text-ink-2">
+              {ageFromDob(p.dob)} y · {p.gender} · <Droplet className="inline h-3.5 w-3.5 align-[-2px] text-critical" aria-hidden="true" /> {p.bloodGroup}{p.weightKg ? ` · ${p.weightKg} kg` : ""}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-ink-3">{p.mrn ?? p.id}</p>
+          </div>
+          <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </div>
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-line px-6 py-4 text-xs text-ink-2">
-            <p className="font-sans">
-              Showing <span className="font-semibold text-ink">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span> to{" "}
-              <span className="font-semibold text-ink">
-                {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)}
-              </span>{" "}
-              of <span className="font-semibold text-ink">{filtered.length}</span> patients
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={currentPage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="h-8 px-3 rounded-xl text-xs font-mono"
-              >
-                <RxChevronLeft className="h-3.5 w-3.5 mr-1" /> Previous
-              </Button>
-              <span className="px-2 font-mono font-semibold text-ink tabular-nums">
-                {currentPage} / {totalPages}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={currentPage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="h-8 px-3 rounded-xl text-xs font-mono"
-              >
-                Next <RxChevronRight className="h-3.5 w-3.5 ml-1" />
-              </Button>
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {p.allergies.length === 0 && <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2">No known allergies</span>}
+          {p.allergies.map((a) => (
+            <span key={a.id} className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium", a.severity === "severe" ? "bg-critical/15 text-critical" : "bg-warn/15 text-warn-ink")}>
+              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> {a.allergen}{a.severity === "severe" ? ", severe" : ""}
+            </span>
+          ))}
+          {p.conditions.slice(0, 2).map((x) => <span key={x.id} className="rounded-full bg-inset px-2.5 py-1 text-xs text-ink-2">{x.name}</span>)}
+        </div>
+
+        {c && (
+          <div className="mt-auto pt-4">
+            <div className="flex items-center gap-3 rounded-xl bg-inset px-4 py-3">
+              {live ? <Stethoscope className="h-5 w-5 shrink-0 text-ok" aria-hidden="true" /> : <CalendarClock className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />}
+              <div className="min-w-0">
+                <p className="text-xs text-ink-3">{CASE_LABEL[c.status]}</p>
+                <p className="truncate text-sm font-medium">{c.procedure}</p>
+                <p className="text-xs text-ink-2">{formatDate(c.scheduledAt)}, {formatTime(c.scheduledAt)} · {c.orRoom} · {c.surgeon}</p>
+              </div>
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </Link>
+    </li>
   );
 }
