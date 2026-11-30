@@ -563,3 +563,4 @@ Good candidates, chosen by the research team based on interviews:
 8. Would a screen on the wall help or distract?
 9. What would make this useless or annoying for you?
 10. If you could have one thing from this assistant, what would it be?
+11. need recheak
