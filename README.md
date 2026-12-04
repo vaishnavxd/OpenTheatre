@@ -185,14 +185,22 @@ All synthetic. At the demo's start (08:30) three operations are running, each at
 - Instruments are counted; swabs and needles are not yet.
 - Patient data is typed in; there is no hospital system (HIMS) connection yet.
 
-## Future plans
+# Future Plans
 
-1. **Swab and needle counts** on the nurse phone, with the same End case protection as instruments, to complete the WHO count.
-2. **Tara speaking up on her own** for what matters most: an antibiotic redose due, tourniquet time, a drug that matches an allergy, the wrong implant size.
-3. **A vitals monitor with AI trend warnings**, linked to the operation's events ("blood pressure down 25% just after cementing").
-4. **A handover pack after End case**: a spoken SBAR handover for recovery, draft post-op orders that respect the patient's allergies, and a plain-language summary for the family in Hindi or Marathi.
-5. **Blood-loss estimate** from swab and suction entries, with prompts for a repeat tranexamic acid or antibiotic dose.
-6. **Hospital system integration** over HL7 FHIR, so the patient, plan and signed note flow in and out automatically.
-7. **Instrument recognition by shape**, so untagged instruments are tracked too, and one camera per theatre.
-8. **Voice in Indian languages** for questions and notes.
-9. **A pharmacist-reviewed drug database** and a clinical pilot with real theatre teams, with data handled under India's Digital Personal Data Protection Act.
+1. **Swab and Needle Tracking:** Add swab and needle counting to the nurse's phone, with the same End Case safety checks used for surgical instruments, ensuring the complete WHO surgical count is covered.
+
+2. **Proactive Alerts from Tara:** Enable Tara to independently identify and alert the surgical team about important events, such as upcoming antibiotic doses, tourniquet time limits, allergy-related medication risks, and incorrect implant sizes.
+
+3. **AI-Powered Vitals Monitoring:** Integrate a smart vitals monitor that detects unusual trends and connects them with surgical events. For example, it could alert the team if blood pressure drops significantly after cementing.
+
+4. **Automated Post-Surgery Handover:** Generate a complete handover package after End Case, including a spoken SBAR report for the recovery team, allergy-aware draft post-operative orders, and an easy-to-understand family summary in Hindi or Marathi.
+
+5. **AI-Based Blood Loss Estimation:** Estimate blood loss using swab and suction records, with reminders for relevant repeat medication doses when clinically indicated.
+
+6. **Hospital System Integration:** Connect with hospital information systems using HL7 FHIR, allowing patient details, treatment plans, and signed clinical notes to be transferred automatically.
+
+7. **Advanced Instrument Recognition:** Use AI-based shape recognition to identify and track even untagged surgical instruments, supported by a camera installed in each operating theatre.
+
+8. **Multilingual Voice Support:** Introduce voice-based interaction in Indian languages, making it easier for healthcare professionals to give instructions, ask questions, and create notes.
+
+9. **Clinical Validation and Data Security:** Build a pharmacist-verified medication database and conduct clinical pilot testing with real operating theatre teams while ensuring patient data is handled in compliance with India's Digital Personal Data Protection Act.
