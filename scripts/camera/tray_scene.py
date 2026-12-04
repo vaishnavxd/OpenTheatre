@@ -385,6 +385,7 @@ class Control:
                 else:  # put down where its ID tag stays readable: inside the picture, and not on top of another tag
                     p["x"], p["y"] = self.free_spot(i, x, y)
                 p["state"] = "held" if action == "hold" else "tray"
+                p["held_at"] = time.time()
                 self.z += 1
                 p["z"] = self.z  # the one moved last lies on top
             elif action == "away":
@@ -394,8 +395,17 @@ class Control:
             else:
                 raise ValueError("unknown action")
 
+    HOLD_TIMEOUT = 2.0  # a hold with no update for this long was a lost mouse release: put the instrument down
+
     def snapshot(self):
         with self.lock:
+            now = time.time()
+            for i, p in self.pos.items():
+                if p["state"] == "held" and now - p.get("held_at", now) > self.HOLD_TIMEOUT:
+                    inside = -SPR_W // 2 < p["x"] < W - SPR_W // 2 and -TAG_Y < p["y"] < H - TAG_Y
+                    if inside:
+                        p["x"], p["y"] = self.free_spot(i, p["x"], p["y"])
+                    p["state"] = "tray" if inside else "away"
             return self.paused, {i: dict(p) for i, p in self.pos.items()}
 
 

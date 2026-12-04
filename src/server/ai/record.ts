@@ -37,6 +37,7 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
     c.plannedMedicines.forEach((m, i) => add(`plan:med:${i + 1}`, "plan", "Plan: medicine", `Planned medicine: ${m}`));
     c.plannedImplants.forEach((m, i) => add(`plan:implant:${i + 1}`, "plan", "Plan: implant", `Planned implant: ${m}`));
   }
+  add("team", "patient", "Team", `Team: ${c.team.map((m) => `${m.name} (${m.role.toLowerCase()})`).join("; ") || `surgeon ${c.surgeon}, anaesthetist ${c.anesthesiologist}`}. Anaesthesia: ${c.anesthesiaType ?? "not recorded"}`);
   if (c.startedAt) add("case:times", "event", "Case times", `Case started ${hhmm(c.startedAt)}${c.endedAt ? `, ended ${hhmm(c.endedAt)} after ${mins(c.startedAt, new Date(c.endedAt))} min` : `, running for ${mins(c.startedAt, now)} min`}`);
   const steps = c.plan?.steps ?? c.planSteps;
   if (steps?.length) add("step", "plan", "Current step", `Current step ${(c.stepIndex ?? 0) + 1} of ${steps.length}: ${steps[c.stepIndex ?? 0]}`);
@@ -94,6 +95,12 @@ export function keyTimings(d: DatabaseSync, caseId: string): string[] {
   const tray = repo.getTray(d, caseId);
   if (tray) out.push(`Instrument count: in ${hhmm(tray.countInAt)}${tray.countOutAt ? `, out ${hhmm(tray.countOutAt)}${tray.missing?.length ? ` (missing ${tray.missing.map(label).join(", ")})` : " (all present)"}` : ", not counted out"}`);
   return out;
+}
+
+/** What the team asked Tara to note ("Tara, note that ..."), with the time and who said it. */
+export function dictatedNotes(d: DatabaseSync, caseId: string): string[] {
+  return repo.caseEvents(d, caseId).filter((e) => e.category === "note" && e.status === "confirmed")
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp)).map((e) => `${hhmm(e.timestamp)} ${e.description} (${e.createdBy ?? e.verifiedBy ?? "team"})`);
 }
 
 /** Every confirmed entry and acknowledged alert, in time order: the note's timeline, copied straight from the record. */

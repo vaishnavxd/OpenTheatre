@@ -113,6 +113,7 @@ export function CategoryBadge({ category }: { category: EventCategory }) {
     unexpected: <RxLightningBolt className="h-3 w-3" />,
     duration: <RxClock className="h-3 w-3" />,
     device: <RxScissors className="h-3 w-3" />,
+    note: <RxBookmark className="h-3 w-3" />,
   };
 
   const variants: Record<EventCategory, BadgeVariant> = {
@@ -129,6 +130,7 @@ export function CategoryBadge({ category }: { category: EventCategory }) {
     unexpected: "danger",
     duration: "neutral",
     device: "teal",
+    note: "neutral",
   };
 
   return (

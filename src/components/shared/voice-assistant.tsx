@@ -13,6 +13,7 @@ import type { AskResult } from "@/types";
 
 const noopSubscribe = () => () => {};
 const AWAKE_MS = 8000; // after "Tara" alone, how long she waits for the question
+const ECHO_MS = 2500; // after she stops talking, ignore what the mic hears unless it starts with "Tara"
 
 /**
  * Tara, the theatre assistant. Always listening once on: say "Tara" and ask, or say "Tara", pause, then ask.
@@ -35,6 +36,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   const hear = useRef<Hearing | null>(null);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const req = useRef(0);
+  const spokeAt = useRef(0); // when she last finished talking
   const session = useRef(0); // each start gets an id, so a stopped mic (React dev mounts twice) is never kept
   const room = useRef(onRoom);
   useEffect(() => { room.current = onRoom; });
@@ -58,6 +60,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
       if (id !== req.current) return;
       setAnswer(r); setState("speaking");
       await speak(r.spoken);
+      spokeAt.current = Date.now();
     } catch (e) {
       if (id !== req.current) return;
       setError(e instanceof ApiError ? e.message : "Tara could not answer.");
@@ -66,8 +69,9 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   }
 
   function onText(t: string) {
-    setHearing(t);
     const w = splitWake(t);
+    if (!w.woke && Date.now() - spokeAt.current < ECHO_MS) return; // the tail of her own voice through the speakers
+    setHearing(t);
     const ph = phase.current;
     if (ph === "thinking" || ph === "speaking") { // her own voice can come back through the mic: only her name counts
       if (w.woke) { req.current++; stopSpeaking(); if (w.question) { chime(); void ask(w.question); } else awaken(); }

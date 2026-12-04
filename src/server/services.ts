@@ -3,7 +3,7 @@ import { timerFrom } from "./rules/timers";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   Actor, Alert, CasePlan, ChecklistItem, EventCategory, EventPayload, EventSource, NewCaseInput, NewPatientInput,
-  NoteFlag, NoteSection, OperativeNote, Patient, WhoChecklist, SurgicalCase, SurgicalEvent, TimerKind,
+  NoteFlag, NoteSection, OperativeNote, Patient, WhoChecklist, SurgicalCase, SurgicalEvent, TimerKind, Tray,
 } from "@/types";
 import { CHECKLIST_TEMPLATE } from "@/types";
 import { audit, bumpRev, currentRev, db, demoNow, getClock, nextId, resetAll, saveClock, tx } from "./db";
@@ -395,7 +395,7 @@ export async function trayAction(actor: Actor, caseId: string, action: "count_in
       if (!visible.length) throw new HttpError(409, "conflict", "The tray camera sees no instruments");
       const tray = countIn(caseId, visible, now, actor.name, layout);
       repo.saveTray(d, tray);
-      systemEvent(d, caseId, `Instrument count in: ${visible.length} on the tray (${visible.map(tag).join(", ")}), arrangement recorded`, "milestone", now, actor);
+      systemEvent(d, caseId, `Instrument count in: ${countLine(tray)}, arrangement recorded`, "milestone", now, actor);
       audit(d, actor, "tray.count_in", "case", caseId, undefined, tray);
       return { tray, missing: [] as number[], misplaced: [] as number[], caseId };
     }
@@ -429,6 +429,19 @@ export async function trayAction(actor: Actor, caseId: string, action: "count_in
   });
 }
 
+const countLine = (t: Tray) => {
+  const out = t.items.filter((i) => !i.onTray);
+  return `${t.items.length} instruments, ${t.items.length - out.length} on the tray${out.length ? `, ${out.length} in use (${out.map((i) => tag(i.id)).join(", ")})` : ""}`;
+};
+
+/** The case whose wall display last showed the tray camera: the camera follows that theatre. */
+const trayWatch = ((globalThis as unknown as { __otTrayWatch?: { caseId: string; at: number } }).__otTrayWatch ??= { caseId: "", at: 0 });
+export function watchTray(caseId: string) {
+  if (!repo.getCase(db(), caseId)) notFound("Case", caseId);
+  Object.assign(trayWatch, { caseId, at: Date.now() });
+  return { caseId };
+}
+
 /** Once a second while a counted-in case runs (until it ends): what left the tray, what came back, and the order of first use. */
 let trayBusy = false;
 export async function tickTray() {
@@ -444,13 +457,15 @@ export async function tickTray() {
     // The tray camera follows one case: the most recently started one. If it has no count yet, the camera counts the
     // tray in by itself, so tracking is always saved. Other running cases keep their record but stop getting updates.
     // shortcut: one tray camera for the whole prototype; a real theatre suite needs one camera per room, matched by room.
-    const active = [...running].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))[0];
+    const watched = running.find((c) => c.id === trayWatch.caseId && Date.now() - trayWatch.at < 10 * 60_000);
+    const active = watched ?? [...running].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))[0];
     const fresh = repo.getTray(d, active.id) ? undefined : active;
     if (fresh && visible.length) {
       const rev = tx(() => {
         const now = iso(d);
-        repo.saveTray(d, countIn(fresh.id, visible, now, TRAY_CAMERA.name, layout));
-        systemEvent(d, fresh.id, `Instrument count in by the tray camera: ${visible.length} on the tray (${visible.map(tag).join(", ")})`, "milestone", now, TRAY_CAMERA);
+        const tray = countIn(fresh.id, visible, now, TRAY_CAMERA.name, layout);
+        repo.saveTray(d, tray);
+        systemEvent(d, fresh.id, `Instrument count in by the tray camera: ${countLine(tray)}`, "milestone", now, TRAY_CAMERA);
         return bumpRev(d);
       });
       publish({ rev, entities: ["trays", "events"], caseId: fresh.id });
@@ -568,7 +583,9 @@ export function setClock(opts: { speed?: number; jumpMinutes?: number; reset?: b
   });
 }
 
-export function resetDemo() {
+export async function resetDemo() {
+  // the tray camera starts its loop again too (everything on the tray), before the cases come back and it counts in
+  for (const action of ["resume", "reset"]) await fetch(`${cameraBase}/tray/control`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }), signal: AbortSignal.timeout(1500) }).catch(() => null);
   resetAll();
   const rev = tx((d) => bumpRev(d));
   publish({ rev, entities: ["*"] });

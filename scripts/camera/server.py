@@ -98,7 +98,7 @@ import tray_scene  # noqa: E402
 DETECTOR = cv2.aruco.ArucoDetector(tray_scene.ARUCO, cv2.aruco.DetectorParameters())
 TRAY_SOURCE = os.environ.get("TRAY_SOURCE", "scene")
 GREEN = (89, 209, 48)
-FPS = 15
+FPS = 20  # smooth enough for dragging by hand, light enough for a laptop
 
 
 class Tracker:

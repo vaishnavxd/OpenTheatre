@@ -3,7 +3,7 @@
 // Turns the record lines an answer cites into pictures: allergy bar, live timers, implant size tiles,
 // medicine cards, event times, step progress, checklist rings. Anything without a picture falls back to the text answer.
 import { Elapsed } from "@/components/shared/elapsed";
-import { Check, CircleHelp, Clock, Pill, Sparkles } from "lucide-react";
+import { Check, CircleHelp, ClipboardCheck, Clock, Pill } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
 import { elapsed } from "@/lib/use-clock";
 import { useAppData, useDemoNow } from "@/lib/store";
@@ -144,7 +144,7 @@ export function AnswerCard({ caseId, ask, wall = false }: { caseId: string; ask:
     <div className={cn("w-full rounded-3xl border border-line bg-surface text-left shadow-sm", wall ? "space-y-5 p-6" : "space-y-4 p-5")}>
       <div className="flex items-start gap-3">
         <span className={cn("grid shrink-0 place-items-center rounded-full", ask.found ? "bg-accent/15 text-accent-ink" : "bg-line text-ink-3", wall ? "h-12 w-12" : "h-9 w-9")}>
-          {ask.found ? <Sparkles className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" /> : <CircleHelp className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" />}
+          {ask.found ? <ClipboardCheck className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" /> : <CircleHelp className={wall ? "h-6 w-6" : "h-5 w-5"} aria-hidden="true" />}
         </span>
         <p className={cn("font-semibold leading-tight", ask.found ? "text-ink" : "text-ink-2", wall ? "text-4xl" : "text-2xl")}>{head}</p>
       </div>

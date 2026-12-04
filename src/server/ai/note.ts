@@ -8,7 +8,7 @@ import { ensureNote, saveDraftNote } from "../services";
 import { structured } from "./engine";
 import { demoNote } from "./demo";
 import { aiMode } from "./mode";
-import { buildRecord, keyTimings, timeline } from "./record";
+import { buildRecord, dictatedNotes, keyTimings, timeline } from "./record";
 
 const NoteOut = z.object({
   sections: z.array(z.object({
@@ -25,7 +25,7 @@ const SYSTEM = `Write a surgical operation note from the CASE RECORD only.
 - Mention every acknowledged alert with the reason given (for example a size change) in "Important surgical events".
 - In "Complications", write "None recorded." unless the record has an unexpected event.
 - "Procedure summary" is 3 to 5 sentences on what was done, in order. The key timings are listed elsewhere: do not repeat timer durations or list every time.
-- "Post-operative notes": use the sign out answers (recovery concerns, specimens, equipment problems) if the record has them.
+- "Post-operative notes": use the sign out answers (recovery concerns, specimens, equipment problems) if the record has them. Do not repeat the team's dictated notes (entries of type "note"): code lists them under this section word for word.
 - Cite the record ids you used in each section in sourceIds, without brackets.
 Sections: s4 Pre-operative diagnosis, s5 Post-operative diagnosis, s6 Procedure summary, s7 Instruments and implants, s8 Medication records, s10 Complications, s11 Post-operative notes.
 Leave s1, s2, s3 and s9 out: they are filled in code from the booking and the timeline.`;
@@ -43,11 +43,15 @@ export async function draftNote(actor: Actor, caseId: string) {
   const fresh = repo.getNote(d, note.id)!;
   const c = repo.getCase(d, caseId)!;
   const booking = `${c.procedure}, ${c.orRoom}, ${new Date(c.startedAt ?? c.scheduledAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Anaesthesia: ${c.anesthesiaType ?? "as recorded"}.`;
-  const times = keyTimings(d, caseId), events = timeline(d, caseId); // exact times, worked out in code
+  const times = keyTimings(d, caseId), events = timeline(d, caseId), said = dictatedNotes(d, caseId); // exact times, worked out in code
   const sections: NoteSection[] = fresh.sections.map((s) => {
     const o = out.sections.find((x) => x.id === s.id);
     if (s.id === "s2") return { ...s, content: [booking, "Key timings:", ...times.map((t) => `- ${t}`)].join("\n") };
     if (s.id === "s9") return { ...s, content: events.length ? events.map((t) => `- ${t}`).join("\n") : "None recorded." };
+    if (s.id === "s11" && said.length) { // the team's own words, copied as they were said
+      const base = o?.content && !/^not recorded\.?$/i.test(o.content.trim()) ? `${o.content}\n\n` : "";
+      return { ...s, content: `${base}Notes dictated during the operation:\n${said.map((t) => `- ${t}`).join("\n")}` };
+    }
     if (!o || ["s1", "s3"].includes(s.id)) return s;
     return { ...s, content: o.content, sourceEventIds: o.sourceIds.filter((i) => i.startsWith("event:")).map((i) => i.slice(6)) };
   });

@@ -47,7 +47,7 @@ export function stopSimulation() {
 /** Runs the scripted case through the normal services, at `speed` times real time. Starts from a fresh reset. */
 export async function startSimulation(speed = 20) {
   stopSimulation();
-  resetDemo();
+  await resetDemo();
   setClock({ reset: true, speed });
   const errors: string[] = [];
   g.__otSim = SCRIPT.map((s) => setTimeout(async () => {

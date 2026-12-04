@@ -15,7 +15,7 @@ import {
  */
 export const DEMO_NOW = new Date("2026-11-22T08:30:00");
 
-function at(dayOffset: number, time: string): string {
+export function at(dayOffset: number, time: string): string {
   const d = new Date(DEMO_NOW);
   d.setDate(d.getDate() + dayOffset);
   const [h, m] = time.split(":").map(Number);
@@ -96,6 +96,31 @@ export const seedPatients: Patient[] = [
     documents: [],
     updatedAt: at(-1, "16:00"),
   },
+  {
+    id: "PT-1031",
+    name: "Farhan Shaikh",
+    dob: "1979-08-09",
+    gender: "Male",
+    bloodGroup: "B+",
+    phone: "+91 98200 01031",
+    email: "f.shaikh@example-demo.org",
+    status: "admitted",
+    weightKg: 84,
+    mrn: "DEMO-0003",
+    allergies: [{ id: "AL-3", allergen: "Diclofenac", severity: "moderate", reaction: "Urticaria", notedAt: "2018-04-02" }],
+    conditions: [
+      { id: "CD-4", name: "Symptomatic gallstones (cholelithiasis)", diagnosedAt: "2026-09-14", status: "managed" },
+      { id: "CD-5", name: "Hypothyroidism", diagnosedAt: "2016-01-20", status: "controlled" },
+    ],
+    medications: [{ id: "MD-3", name: "Levothyroxine", dose: "75 mcg", frequency: "Once daily", route: "Oral", active: true }],
+    medicalHistory:
+      "47-year-old man with three episodes of biliary colic since September. Ultrasound: multiple gallstones, largest 14 mm, common bile duct 5 mm. Diclofenac causes urticaria: avoid NSAIDs of that class. Hypothyroidism stable on levothyroxine.",
+    pastSurgeries: [],
+    documents: [
+      { id: "DOC-P3", name: "Abdominal-ultrasound-2026-09-14.pdf", uploadedAt: at(-69, "11:05"), sizeKb: 740, status: "verified", extractedSummary: "Multiple gallstones, largest 14 mm. Gallbladder wall 3 mm. Common bile duct 5 mm." },
+    ],
+    updatedAt: at(-1, "15:40"),
+  },
 ];
 
 export const seedCases: SurgicalCase[] = [
@@ -161,14 +186,54 @@ export const seedCases: SurgicalCase[] = [
     priority: "Routine",
     anesthesiaType: "Spinal with sedation",
   },
+  {
+    id: "CASE-2402",
+    patientId: "PT-1031",
+    procedure: "Laparoscopic cholecystectomy",
+    scheduledAt: at(0, "07:45"),
+    orRoom: "OR-1",
+    surgeon: "Dr. Kavya Rao",
+    anesthesiologist: "Dr. Imran Qureshi",
+    team: [
+      { id: "TM-6", name: "Dr. Kavya Rao", role: "Lead surgeon" },
+      { id: "TM-7", name: "Dr. Siddharth Patil", role: "Assistant surgeon" },
+      { id: "TM-8", name: "Dr. Imran Qureshi", role: "Anaesthetist" },
+      { id: "TM-9", name: "Nurse Anjali Menon", role: "Scrub nurse" },
+      { id: "TM-10", name: "Nurse Deepak Yadav", role: "Circulating nurse" },
+    ],
+    plannedInstruments: ["Laparoscopic stack", "5 mm and 10 mm ports", "Clip applier", "Hook diathermy", "Retrieval bag"],
+    plannedMedicines: ["Cefazolin 2 g IV, before incision", "Ondansetron 4 mg IV", "Paracetamol 1 g IV"],
+    plannedImplants: [],
+    planSteps: [
+      "Sign in", "Anaesthesia", "Time out", "Port placement", "Pneumoperitoneum", "Calot's triangle dissection",
+      "Clip and divide cystic duct and artery", "Gallbladder dissection", "Retrieval", "Closure and counts", "Sign out",
+    ],
+    notes: "Diclofenac allergy: no diclofenac for pain. Day-case pathway if comfortable.",
+    status: "in_progress",
+    checklist: CHECKLIST_TEMPLATE.map((i) => ({ ...i, completed: true })),
+    createdAt: at(-10, "12:00"),
+    startedAt: at(0, "07:45"),
+    estimatedDurationMinutes: 75,
+    priority: "Routine",
+    anesthesiaType: "General",
+  },
 ];
 
-export const seedEvents: SurgicalEvent[] = [];
+export const seedEvents: SurgicalEvent[] = [
+  { id: "EV-901", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "07:48"), description: "Anaesthesia started (general)", category: "milestone", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Imran Qureshi", verifiedAt: at(0, "07:48"), payload: { timer: { kind: "anaesthesia", action: "start" }, step: "Anaesthesia" } },
+  { id: "EV-902", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "07:52"), description: "Cefazolin 2 g IV", category: "medication", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Imran Qureshi", verifiedAt: at(0, "07:52"), payload: { drug: "cefazolin", dose: 2, unit: "g", route: "IV" } },
+  { id: "EV-903", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "07:56"), description: "Time out completed", category: "milestone", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Nurse Deepak Yadav", verifiedAt: at(0, "07:56"), payload: { step: "Time out" } },
+  { id: "EV-904", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "08:01"), description: "Incision, umbilical port placed", category: "milestone", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Kavya Rao", verifiedAt: at(0, "08:01"), payload: { timer: { kind: "incision", action: "start" }, step: "Port placement" } },
+  { id: "EV-905", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "08:04"), description: "Pneumoperitoneum at 12 mmHg", category: "milestone", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Kavya Rao", verifiedAt: at(0, "08:04"), payload: { step: "Pneumoperitoneum" } },
+  { id: "EV-906", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "08:19"), description: "Critical view of safety achieved", category: "milestone", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Kavya Rao", verifiedAt: at(0, "08:19"), payload: { step: "Calot's triangle dissection" } },
+  { id: "EV-907", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "08:24"), description: "Cystic duct and artery clipped and divided", category: "instrument_usage", source: "audio", confidence: 0.94, status: "confirmed", verifiedBy: "Dr. Kavya Rao", verifiedAt: at(0, "08:24"), payload: { step: "Clip and divide cystic duct and artery" } },
+  { id: "EV-908", caseId: "CASE-2402", patientId: "PT-1031", timestamp: at(0, "08:28"), description: "Ondansetron 4 mg IV", category: "medication", source: "audio", confidence: 0.88, status: "pending", transcript: "Ondansetron four milligrams going in.", payload: { drug: "ondansetron", dose: 4, unit: "mg", route: "IV" } },
+];
 
 export const seedNotes: OperativeNote[] = [];
 
 export const seedRooms: OrRoom[] = [
-  { id: "OR-1", label: "Operating Room 1", status: "available" },
+  { id: "OR-1", label: "Operating Room 1", status: "in_use", currentCaseId: "CASE-2402" },
   { id: "OR-2", label: "Operating Room 2", status: "available" },
   { id: "OR-3", label: "Operating Room 3", status: "in_use", currentCaseId: "CASE-2401" },
   { id: "OR-4", label: "Operating Room 4", status: "available" },

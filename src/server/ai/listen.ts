@@ -95,7 +95,7 @@ export async function listen(actor: Actor, caseId: string, utterance: string, dr
   }
 
   const wake = splitWake(text);
-  if (wake.woke) return wake.question ? { action: "question", ask: await ask(caseId, wake.question) } : { action: "ignored", reason: "wake word only" };
+  if (wake.woke) return wake.question ? { action: "question", ask: await ask(caseId, wake.question, actor) } : { action: "ignored", reason: "wake word only" };
   const r = await classify(caseId, text);
   if (dryRun) return { action: "classified", result: r };
   if (r.kind === "ignore" || !r.category || r.confidence < 0.5) return { action: "ignored" };

@@ -8,6 +8,7 @@ import { elapsed } from "@/lib/use-clock";
 import { useAppData, useDemoNow } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
+type Body = { action: string; id?: number; x?: number; y?: number };
 type Pos = { state: "tray" | "held" | "away"; x: number; y: number };
 interface TrayStats { visible: number[]; paused?: boolean; positions?: Record<string, Pos>; size?: [number, number]; sprite?: [number, number]; names?: Record<string, string> }
 const tag = (id: number) => `I-${String(id).padStart(2, "0")}`;
@@ -30,8 +31,16 @@ export function TrayCamera({ caseId, wall = false }: { caseId: string; wall?: bo
   const lastFrame = useRef(0);
   const img = useRef<HTMLImageElement>(null);
   const zone = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; offX: number; offY: number; x: number; y: number; sent: number } | null>(null);
+  const drag = useRef<{ id: number; offX: number; offY: number; x: number; y: number } | null>(null);
   const cardDrag = useRef<number | null>(null); // the card being dragged back (a ref: the drop must not wait for a re-render)
+
+  // the one tray camera follows the theatre whose display is showing it (renewed while the display is open)
+  useEffect(() => {
+    const watch = () => void api(`/api/cases/${caseId}/tray`, { body: { action: "watch" } }).catch(() => {});
+    watch();
+    const id = setInterval(watch, 60_000);
+    return () => clearInterval(id);
+  }, [caseId]);
 
   useEffect(() => {
     let alive = true;
@@ -49,11 +58,22 @@ export function TrayCamera({ caseId, wall = false }: { caseId: string; wall?: bo
     return () => { alive = false; clearInterval(id); };
   }, []);
 
-  const control = async (body: { action: string; id?: number; x?: number; y?: number }) => {
-    try {
-      const r = await api<{ paused: boolean; positions: Record<string, Pos> }>("/api/camera/tray", { body });
-      setStats((s) => (s ? { ...s, paused: r.paused, positions: r.positions } : s));
-    } catch (e) { setError(e instanceof ApiError ? e.message : "The camera did not respond"); }
+  // one request at a time, in order, and only the newest waiting one: a late "hold" can never land after the drop
+  const inFlight = useRef(false);
+  const queued = useRef<Body | null>(null);
+  const control = async (body: Body) => {
+    queued.current = body;
+    if (inFlight.current) return;
+    inFlight.current = true;
+    while (queued.current) {
+      const b = queued.current;
+      queued.current = null;
+      try {
+        const r = await api<{ paused: boolean; positions: Record<string, Pos> }>("/api/camera/tray", { body: b });
+        if (!drag.current) setStats((s) => (s ? { ...s, paused: r.paused, positions: r.positions } : s));
+      } catch (e) { setError(e instanceof ApiError ? e.message : "The camera did not respond"); }
+    }
+    inFlight.current = false;
   };
 
   const [W, H] = stats?.size ?? [960, 540];
@@ -73,7 +93,7 @@ export function TrayCamera({ caseId, wall = false }: { caseId: string; wall?: bo
     if (!hits.length) return;
     const { id, p } = hits[0];
     (e.target as Element).setPointerCapture(e.pointerId);
-    drag.current = { id, offX: f.x - p.x, offY: f.y - p.y, x: p.x, y: p.y, sent: 0 };
+    drag.current = { id, offX: f.x - p.x, offY: f.y - p.y, x: p.x, y: p.y };
     setHeld({ id, x: p.x, y: p.y });
     void control({ action: "hold", id, x: p.x, y: p.y });
   }
@@ -86,7 +106,7 @@ export function TrayCamera({ caseId, wall = false }: { caseId: string; wall?: bo
     setOverZone(outside);
     setHeld(outside ? null : { id: d.id, x: d.x, y: d.y });
     setGhost(outside ? { id: d.id, x: e.clientX, y: e.clientY } : null);
-    if (e.timeStamp - d.sent > 60) { d.sent = e.timeStamp; void control({ action: "hold", id: d.id, x: d.x, y: d.y }); } // about 15 moves a second
+    void control({ action: "hold", id: d.id, x: d.x, y: d.y }); // sent as fast as the camera answers; moves in between are merged
   }
   function up(e: React.PointerEvent) {
     const d = drag.current;

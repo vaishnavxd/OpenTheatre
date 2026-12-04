@@ -124,6 +124,7 @@ export interface SurgicalCase {
 }
 
 export type EventCategory =
+  | "note"
   | "instrument_request"
   | "instrument_usage"
   | "medication"
@@ -274,6 +275,7 @@ export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {
   protocol_deviation: "Protocol Deviation",
   unexpected: "Unexpected Event",
   duration: "Duration-Based Metric",
+  note: "Surgeon's note",
 };
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = {

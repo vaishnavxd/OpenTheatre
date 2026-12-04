@@ -17,7 +17,8 @@ export function demoAsk(record: string, question: string) {
   if (/allerg/.test(q)) {
     const lines = ids(record, "allergy:");
     const named = lines.filter((l) => !l.startsWith("[allergy:none"));
-    const answer = named.length ? `Yes. ${named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ")}.` : "No known allergies.";
+    const yesNo = /^(is|are|does|do|has|have|any)\b/.test(q);
+    const answer = named.length ? `${yesNo ? "Yes. " : ""}${named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ")}.` : "No known allergies.";
     return { found: true, answer, spoken: answer.replace(/\bIV\b/g, "I V"), sourceIds: lines.map(idOf) };
   }
   if ((/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) && !/guide|tray|instrument/.test(q)) { // "femoral guide" is an instrument, not the implant
@@ -25,6 +26,34 @@ export function demoAsk(record: string, question: string) {
     const named = all.filter((l) => q.includes(idOf(l).split(":")[2])); // "which tibial size" → only the tibial line
     const lines = named.length ? named : all;
     if (lines.length) { const a = lines.map((l) => textOf(l).replace(/^Planned /, "")).join("; ") + "."; return { found: true, answer: a, spoken: a, sourceIds: lines.map(idOf) }; }
+  }
+  // who is in the room, and the patient basics: read straight off the record, no AI needed
+  if (/surgeon|an(a)?esthet|nurse|\bteam\b|who is (operating|in the room|assisting)|assistant/.test(q) && !/\bnotes?\b/.test(q)) {
+    const line = ids(record, "team")[0];
+    if (line) {
+      const roles = textOf(line).replace(/^Team: /, "").replace(/\. Anaesthesia: .*$/, "").split("; ");
+      const want = /an(a)?esthet/.test(q) ? /an(a)?esthet/i : /nurse/.test(q) ? /nurse/i : /assist/.test(q) ? /assist/i : /surgeon/.test(q) ? /lead surgeon/i : null;
+      const pick = want ? roles.filter((r) => want.test(r)) : roles;
+      if (pick.length) { const a = pick.join("; ") + "."; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
+    }
+  }
+  const pat = ids(record, "patient")[0];
+  if (pat && /blood (group|type)/.test(q)) { const m = textOf(pat).match(/blood group (\S+?)(,|$)/); if (m) return { found: true, answer: `${m[1]}.`, spoken: `${m[1].replace("+", " positive").replace("-", " negative")}.`, sourceIds: [idOf(pat)] }; }
+  if (pat && /how old|\bage\b/.test(q)) { const m = textOf(pat).match(/, (\d+) y,/); if (m) return { found: true, answer: `${m[1]} years old.`, spoken: `${m[1]} years old.`, sourceIds: [idOf(pat)] }; }
+  if (pat && /weigh/.test(q)) { const m = textOf(pat).match(/(\d+) kg/); if (m) return { found: true, answer: `${m[1]} kg.`, spoken: `${m[1]} kilograms.`, sourceIds: [idOf(pat)] }; }
+  const clock = /incision|cut|skin/.test(q) && /how long|since|time|when/.test(q) ? "incision" : /an(a)?esthe/.test(q) && /how long|since|time|when/.test(q) ? "anaesthesia" : null;
+  if (clock) {
+    const line = ids(record, `timer:${clock}`)[0];
+    if (line) {
+      const m = textOf(line).match(/(running for|after) (\d+) min/);
+      const a = `${textOf(line).replace(/^\w+ timer started/, "Started at")}.`;
+      return { found: true, answer: a, spoken: m ? `${m[2]} minute${m[2] === "1" ? "" : "s"}.` : a, sourceIds: [idOf(line)] };
+    }
+  }
+  if (/\bnotes?\b/.test(q)) {
+    const lines = ids(record, "event:").filter((l) => / note: /.test(l));
+    const a = lines.length ? lines.map((l) => textOf(l).replace(/ note: /, " ").replace(/ \(confirmed by [^)]*\)$/, "")).join("; ") + "." : "No notes yet.";
+    return { found: true, answer: a, spoken: lines.length ? `${lines.length} note${lines.length > 1 ? "s" : ""}. ${a}` : a, sourceIds: lines.length ? lines.map(idOf) : [] };
   }
   if (/tourniquet/.test(q)) {
     const line = ids(record, "timer:tourniquet")[0];

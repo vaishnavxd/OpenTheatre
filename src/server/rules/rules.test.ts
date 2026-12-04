@@ -102,7 +102,8 @@ test("wake word: Tara and close mishearings, question after it", () => {
 import { countIn, countOut, observe } from "./instruments.ts";
 test("instrument tray: count in, taken after 2 missed looks, out-of-order first use, count out finds missing", () => {
   const t = countIn("C1", [1, 2, 3, 4, 5, 6], "t0", "Nurse");
-  assert.equal(t.items.length, 6);
+  assert.equal(t.items.length, 8); // the whole set: 7 and 8 were in use at the count in, still tracked
+  assert.deepEqual(t.items.filter((i) => !i.onTray).map((i) => i.id), [7, 8]);
   let r = observe(t, [2, 3, 4, 5, 6], "t1"); // scalpel gone once: not yet taken
   assert.equal(r.taken.length, 0);
   r = observe(r.tray, [2, 3, 4, 5, 6], "t2");
@@ -113,11 +114,11 @@ test("instrument tray: count in, taken after 2 missed looks, out-of-order first 
   r = observe(r.tray, [1, 2, 3, 4, 5], "t4");
   assert.deepEqual(r.outOfOrder?.skipped.map((i) => i.id), [2, 3, 4, 5]);
   assert.deepEqual(r.tray.order.map((o) => o.id), [1, 6]);
-  r = observe(r.tray, [1, 2, 3, 4, 5, 7], "t5"); // a new instrument appears: counted too
-  assert.equal(r.tray.items.length, 7);
+  r = observe(r.tray, [1, 2, 3, 4, 5, 7], "t5"); // one that was in use at the count in comes back
+  assert.deepEqual(r.returned.map((i) => i.id), [7]);
   const out = countOut(r.tray, [1, 2, 3, 4, 5, 7], "t6", "Nurse");
-  assert.deepEqual(out.missing, [6]);
-  assert.deepEqual(countOut(r.tray, [1, 2, 3, 4, 5, 6, 7], "t7", "Nurse").missing, []);
+  assert.deepEqual(out.missing, [6, 8]);
+  assert.deepEqual(countOut(r.tray, [1, 2, 3, 4, 5, 6, 7, 8], "t7", "Nurse").missing, []);
 });
 
 import { usage } from "./instruments.ts";
@@ -139,7 +140,7 @@ test("instrument tray: arrangement at the count out is compared with the count i
   const t = countIn("C1", [1, 2, 3], "t0", "Nurse", { 1: [100, 200], 2: [200, 200], 3: [300, 200] });
   // scalpel and forceps swapped places, retractor nudged a little (within tolerance)
   const out = countOut(t, [1, 2, 3], "t1", "Nurse", { 1: [200, 200], 2: [100, 200], 3: [310, 205] });
-  assert.deepEqual(out.missing, []);
+  assert.deepEqual(out.missing, [4, 5, 6, 7, 8]); // the rest of the set was never put on this tray
   assert.deepEqual(out.misplaced, [1, 2]);
   const tidy = countOut(t, [1, 2, 3], "t2", "Nurse", { 1: [102, 199], 2: [200, 201], 3: [300, 200] });
   assert.deepEqual(tidy.misplaced, []);
@@ -175,4 +176,24 @@ test("timer phrases start and stop timers without the AI", async () => {
   assert.equal(k("Knife to skin"), "incision:start");
   assert.equal(k("Can I have the saw"), "none");
   assert.equal(k("Anaesthesia only plan reviewed"), "none");
+});
+
+test("Tara, note ...: dictations are told apart from questions", async () => {
+  const { dictation } = await import("./dictation.ts");
+  assert.equal(dictation("note that the patient has a loose front tooth"), "The patient has a loose front tooth");
+  assert.equal(dictation("Note this, blood loss about 300 ml."), "Blood loss about 300 ml");
+  assert.equal(dictation("please make a note: patella not resurfaced"), "Patella not resurfaced");
+  assert.equal(dictation("write this down drain left in"), "Drain left in");
+  assert.equal(dictation("remember the family wants a call after surgery"), "The family wants a call after surgery");
+  assert.equal(dictation("note this"), "");
+  assert.equal(dictation("um, add note for current time that blood loss is 300 ml"), "Blood loss is 300 ml");
+  assert.equal(dictation("okay so add a note for the patient: allergic rash on the left arm"), "Allergic rash on the left arm");
+  assert.equal(dictation("Uh, put a note in the record that the family was informed"), "The family was informed");
+  assert.equal(dictation("um what is the blood group"), undefined);
+  const { unprofessional } = await import("./dictation.ts");
+  assert.equal(unprofessional("this patient is fucking stupid"), true);
+  assert.equal(unprofessional("Blood loss is 300 ml"), false);
+  assert.equal(dictation("what notes do we have"), undefined);
+  assert.equal(dictation("notable bleeding?"), undefined);
+  assert.equal(dictation("was the antibiotic given"), undefined);
 });

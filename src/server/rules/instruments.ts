@@ -11,9 +11,14 @@ const MISSES_TO_TAKE = 2; // a marker must be gone for 2 looks in a row: one mis
 const MOVED_PX = 45;      // further than this from its count-in spot: out of place
 export type Layout = Record<number, [number, number]>;
 
-/** Before surgery: every instrument the camera sees on the tray is counted in. */
+/**
+ * Before surgery: the whole instrument set is counted in. One the camera can't see on the tray right now is
+ * counted as in use, so it is still tracked and must be back on the tray at the count out.
+ */
 export function countIn(caseId: string, visible: number[], at: string, by: string, layout: Layout = {}): Tray {
-  return { caseId, countInAt: at, countInBy: by, order: [], items: visible.map((id) => item(id, at, layout[id])) };
+  const ids = [...new Set([...Object.keys(INSTRUMENTS).map(Number), ...visible])].sort((a, b) => a - b);
+  const seen = new Set(visible);
+  return { caseId, countInAt: at, countInBy: by, order: [], items: ids.map((id) => ({ ...item(id, at, layout[id]), ...(seen.has(id) ? {} : { onTray: false }) })) };
 }
 const item = (id: number, at: string, home?: [number, number]): TrayItem =>
   ({ id, name: INSTRUMENTS[id] ?? "Instrument", onTray: true, since: at, uses: 0, missed: 0, ...(home ? { home, at: home } : {}) });
@@ -35,7 +40,7 @@ export function observe(t: Tray, visible: number[], at: string, layout: Layout =
     const now = layout[i.id];
     if (!now) return { ...i };
     const still = !i.at || Math.hypot(now[0] - i.at[0], now[1] - i.at[1]) < 10; // moved since the last look: being carried
-    return { ...i, at: now, still };
+    return { ...i, at: now, still, ...(i.home ? {} : { home: now }) };
   });
   for (const id of visible) if (!items.some((i) => i.id === id)) items.push(item(id, at, layout[id])); // added during the case: counted too
   const order = [...t.order];

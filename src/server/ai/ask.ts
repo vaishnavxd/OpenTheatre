@@ -1,6 +1,9 @@
 import "server-only";
 import { z } from "zod";
-import type { AskResult } from "@/types";
+import type { Actor, AskResult } from "@/types";
+import { addEvent } from "../services";
+import { dictation, unprofessional } from "../rules/dictation";
+import { splitWake } from "@/lib/wake";
 import { db } from "../db";
 import { aiMode } from "./mode";
 import { structured } from "./engine";
@@ -25,8 +28,18 @@ Rules:
 - spoken is the same answer in at most 20 words, natural for text-to-speech. Say "I V" for IV.
 - The record holds only confirmed entries. If asked about something not yet confirmed, say it is not in the record.`;
 
-export async function ask(caseId: string, question: string): Promise<AskResult> {
+export async function ask(caseId: string, question: string, actor?: Actor): Promise<AskResult> {
   const t0 = Date.now();
+  const w = splitWake(question); // typed "Tara, ..." reads the same as spoken
+  if (w.woke && w.question) question = w.question;
+  // "Tara, note that ..." is not a question: it goes into the record as the surgeon's note, and into the operation note
+  const note = dictation(question);
+  if (note !== undefined && actor) {
+    if (!note) return { found: false, answer: "What should I note? Say, for example: Tara, note that the patient has a loose front tooth.", spoken: "What should I note?", sources: [], ms: Date.now() - t0 };
+    if (unprofessional(note)) return { found: false, answer: "I can't put that in the patient's record. Please say it in clinical terms.", spoken: "I can't put that in the record. Please say it in clinical terms.", sources: [], ms: Date.now() - t0 };
+    const { event } = await addEvent(actor, caseId, { category: "note", description: note, source: "manual", transcript: question });
+    return { found: true, answer: `Noted: ${note}`, spoken: "Noted.", sources: [{ kind: "event", id: `event:${event.id}`, label: "Surgeon's note" }], ms: Date.now() - t0 };
+  }
   const { text, sources } = buildRecord(db(), caseId);
   // Common questions (allergies, tourniquet, planned sizes, step, antibiotic) are answered by rules in milliseconds;
   // the AI (about 7 s) only handles the rest. "Was the femoral placed?" is not a plan question, so it goes to the AI.
