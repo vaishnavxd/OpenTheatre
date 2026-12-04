@@ -4,7 +4,7 @@ import type { AiSource } from "@/types";
 import { demoNow } from "../db";
 import * as repo from "../repo";
 import { label, misplaced, tag, usage } from "../rules/instruments";
-import { QUESTIONS } from "@/lib/who";
+import { QUESTIONS, WHO_LABEL } from "@/lib/who";
 
 const hms = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const hhmm = (iso: string | Date) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -52,7 +52,7 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
   for (const w of repo.checklists(d).filter((x) => x.caseId === caseId && x.completedAt))
   {
     const said = QUESTIONS[w.kind].filter((q) => typeof w.answers[q.id]?.value === "string" && String(w.answers[q.id].value).trim()).map((q) => `${q.text.replace(/\s*\(or write none\)/i, "")}: ${w.answers[q.id].value}`);
-    add(`checklist:${w.kind}`, "checklist", w.kind === "time_out" ? "Time out" : "Sign out", `${w.kind === "time_out" ? "Time out" : "Sign out"} completed ${hhmm(w.completedAt!)} by ${w.completedBy}${said.length ? `. ${said.join(". ")}` : ""}`);
+    add(`checklist:${w.kind}`, "checklist", WHO_LABEL[w.kind], `${WHO_LABEL[w.kind]} completed ${hhmm(w.completedAt!)} by ${w.completedBy}${said.length ? `. ${said.join(". ")}` : ""}`);
   }
   const tick = c.checklist.filter((i) => i.completed);
   const tray = repo.getTray(d, caseId);
@@ -62,12 +62,13 @@ export function buildRecord(d: DatabaseSync, caseId: string): { text: string; so
       + ` In use: ${out.map((i) => `${label(i.id)} since ${hhmm(i.since)}`).join("; ") || "none"}.`
       + ` First used, in order: ${tray.order.map((o) => `${label(o.id)} ${hhmm(o.at)}`).join("; ") || "none yet"}.`
       + (tray.countOutAt ? ` Counted out at ${hhmm(tray.countOutAt)}: ${tray.missing?.length ? `missing ${tray.missing.map(label).join(", ")}` : "all present"}.` : " Not counted out yet.")
-      + ` Arrangement compared with the count in: ${misplaced(tray).length ? `out of place: ${misplaced(tray).map(label).join(", ")}` : "everything on the tray is where it was"}.`);
+      + ` Arrangement against the standard set-up: ${misplaced(tray).length ? `out of place: ${misplaced(tray).map(label).join(", ")}` : "every instrument on the tray is in its own place"}.`);
+    const outOfPlace = new Set(misplaced(tray));
     for (const i of tray.items) { // one line per instrument, from the saved tracking history
       const u = usage(tray, i.id, now);
       const last = u.uses.slice(-3).map(([a, b]) => `${hms(a)} to ${b ? hms(b) : "now"}`).join(", ");
       const away = u.seconds >= 60 ? `${Math.floor(u.seconds / 60)} min ${u.seconds % 60} s` : `${u.seconds} s`;
-      add(`tray:${tag(i.id)}`, "checklist", label(i.id), `${label(i.id)}: ${i.onTray ? `on the tray since ${hms(i.since)}` : `in use, off the tray since ${hms(i.since)}`}. `
+      add(`tray:${tag(i.id)}`, "checklist", label(i.id), `${label(i.id)}: ${i.onTray ? `on the tray since ${hms(i.since)}${outOfPlace.has(i.id) ? ", but not in its own place" : ""}` : `in use, off the tray since ${hms(i.since)}`}. `
         + (u.times ? `Taken from the tray ${u.times} time${u.times > 1 ? "s" : ""}, ${away} in use in total (latest: ${last}).` : "Not used yet."));
     }
   }
@@ -91,7 +92,7 @@ export function keyTimings(d: DatabaseSync, caseId: string): string[] {
     out.push(`${TIMER_NAME[t.kind]}${p}: ${hhmm(t.startedAt)} to ${t.stoppedAt ? `${hhmm(t.stoppedAt)} (${mins(t.startedAt, new Date(t.stoppedAt))} min)` : "not stopped"}`);
   }
   for (const w of repo.checklists(d).filter((x) => x.caseId === caseId && x.completedAt))
-    out.push(`${w.kind === "time_out" ? "Time out" : "Sign out"}: ${hhmm(w.completedAt!)}`);
+    out.push(`${WHO_LABEL[w.kind]}: ${hhmm(w.completedAt!)}`);
   const tray = repo.getTray(d, caseId);
   if (tray) out.push(`Instrument count: in ${hhmm(tray.countInAt)}${tray.countOutAt ? `, out ${hhmm(tray.countOutAt)}${tray.missing?.length ? ` (missing ${tray.missing.map(label).join(", ")})` : " (all present)"}` : ", not counted out"}`);
   return out;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { SurgicalCase } from "@/types";
 import { useOverride } from "@/components/shared/use-override";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,14 +33,21 @@ import {
   useToast,
 } from "@/components/ui";
 
-type PlanStatus = "Draft" | "Under Review" | "Approved" | "Ready";
+type PlanStatus = "Draft" | "Under Review" | "Approved" | "Ready" | "In theatre";
 
 const PLAN_STATUS_CONFIG: Record<PlanStatus, { badge: "neutral" | "warning" | "teal" | "success"; desc: string }> = {
   Draft: { badge: "neutral", desc: "Initial clinical schedule draft" },
   "Under Review": { badge: "warning", desc: "Consultant & Anesthesia review" },
   Approved: { badge: "teal", desc: "Surgical approach & theatre cleared" },
   Ready: { badge: "success", desc: "Pre-op checklist & site verification cleared" },
+  "In theatre": { badge: "teal", desc: "Operation under way" },
 };
+
+// What the case's own state says: running, cleared by the pre-op checklist, or still being checked
+const statusOf = (c: SurgicalCase): PlanStatus => (c.status === "in_progress" ? "In theatre" : c.checklist.every((x) => x.completed) ? "Ready" : "Under Review");
+// The approach, from the procedure's own name
+const approachOf = (procedure: string) =>
+  /laparoscop/i.test(procedure) ? "Laparoscopic" : /arthroscop/i.test(procedure) ? "Arthroscopic" : /knee replacement|arthroplasty/i.test(procedure) ? "Open, medial parapatellar" : /hip/i.test(procedure) ? "Open, posterior or lateral" : "Open";
 
 export default function PlanningPage() {
   const router = useRouter();
@@ -61,21 +69,15 @@ export default function PlanningPage() {
   const selected = cases.find((item) => item.id === selectedId) ?? openCases[0];
   const patient = selected ? patientById(selected.patientId) : undefined;
 
-  // Local simulated plan approval status per case
-  const [planStatuses, setPlanStatuses] = useState<Record<string, PlanStatus>>({
-    "CASE-2026-0891": "Ready",
-    "CASE-2026-0892": "Approved",
-    "CASE-2026-0893": "Under Review",
-    "CASE-2026-0894": "Draft",
-  });
-
-  const currentPlanStatus: PlanStatus =
-    selected ? (planStatuses[selected.id] ?? (selected.checklist.every((c) => c.completed) ? "Ready" : "Under Review")) : "Draft";
+  // a status set by hand on this screen, otherwise the case's own state
+  const [planStatuses, setPlanStatuses] = useState<Record<string, PlanStatus>>({});
+  const planStatus = (c: SurgicalCase) => planStatuses[c.id] ?? statusOf(c);
+  const currentPlanStatus: PlanStatus = selected ? planStatus(selected) : "Draft";
 
   // Planning Overview KPIs
   const plannedCount = cases.length;
-  const underReviewCount = Object.values(planStatuses).filter((s) => s === "Under Review" || s === "Draft").length;
-  const readyCount = cases.filter((c) => c.checklist.every((chk) => chk.completed)).length;
+  const underReviewCount = openCases.filter((c) => ["Under Review", "Draft"].includes(planStatus(c))).length;
+  const readyCount = cases.filter((c) => c.status === "scheduled" && c.checklist.every((chk) => chk.completed)).length;
   const incompleteChecklistCount = cases.filter((c) => c.checklist.some((chk) => chk.required && !chk.completed)).length;
 
   if (!selected) {
@@ -114,7 +116,7 @@ export default function PlanningPage() {
       description: `${selected.procedure} live in ${selected.orRoom}.`,
       tone: "success",
     });
-    router.push(`/operating-room/${selected.id}`);
+    router.push(`/theatre/${selected.id}/display`);
   };
 
   return (
@@ -174,7 +176,7 @@ export default function PlanningPage() {
         <div className="flex gap-3 overflow-x-auto pb-1">
           {openCases.map((item) => {
             const isSelected = selected.id === item.id;
-            const status = planStatuses[item.id] ?? "Under Review";
+            const status = planStatus(item);
             return (
               <button
                 key={item.id}
@@ -261,7 +263,7 @@ export default function PlanningPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-4 rounded-xl bg-inset border border-line">
                 <span className="font-mono text-[11px] text-ink-3 block">Surgical Approach</span>
-                <span className="font-semibold text-ink mt-0.5 block truncate font-sans">Standard Open / Fluoro</span>
+                <span className="font-semibold text-ink mt-0.5 block truncate font-sans">{approachOf(selected.procedure)}</span>
               </div>
               <div className="p-4 rounded-xl bg-inset border border-line">
                 <span className="font-mono text-[11px] text-ink-3 block">Expected Duration</span>

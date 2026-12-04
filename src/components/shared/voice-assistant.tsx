@@ -68,13 +68,23 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
     if (id === req.current && phase.current !== "listening") sleep();
   }
 
+  // "Tara" while she is thinking or talking: stop, and listen for the next question
+  function interrupt() {
+    req.current++; stopSpeaking(); spokeAt.current = 0;
+    awaken();
+  }
+  function onPeek(t: string) {
+    const ph = phase.current;
+    if ((ph === "thinking" || ph === "speaking") && splitWake(t).woke) interrupt();
+  }
   function onText(t: string) {
     const w = splitWake(t);
-    if (!w.woke && Date.now() - spokeAt.current < ECHO_MS) return; // the tail of her own voice through the speakers
+    // the tail of her own voice through the speakers (not once she is listening for a question)
+    if (!w.woke && phase.current !== "listening" && Date.now() - spokeAt.current < ECHO_MS) return;
     setHearing(t);
     const ph = phase.current;
     if (ph === "thinking" || ph === "speaking") { // her own voice can come back through the mic: only her name counts
-      if (w.woke) { req.current++; stopSpeaking(); if (w.question) { chime(); void ask(w.question); } else awaken(); }
+      if (w.woke) { interrupt(); if (w.question) void ask(w.question); }
       return;
     }
     if (ph === "listening") { const q = w.woke ? w.question : t; if (q) void ask(q); else armSleep(); return; }
@@ -94,7 +104,7 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
     const my = ++session.current;
     void fetch("/api/voice/transcribe").catch(() => {}); // start Whisper now, so the first sentence is not slow
     try {
-      const h = await startHearing({ onText, onSpeech, onError: (m) => setError(m) });
+      const h = await startHearing({ onText, onSpeech, onError: (m) => setError(m), onPeek, peek: () => phase.current === "thinking" || phase.current === "speaking" });
       if (my !== session.current) return h.stop();
       hear.current = h;
       // if a browser still holds audio back, the first click or key anywhere resumes it quietly (see firstTouch)
@@ -125,11 +135,12 @@ export function VoiceAssistant({ caseId, wall = false, onRoom }: { caseId: strin
   function tapOrb() {
     if (!on) return void start(true);
     if (state === "idle") return awaken();
-    req.current++; stopSpeaking(); sleep();
+    if (state === "listening") return sleep();
+    interrupt(); // tapping her while she thinks or talks works like saying her name
   }
 
   const level = () => (state === "speaking" ? voiceLevel() : state === "thinking" ? 0 : hear.current?.level() ?? 0);
-  const label = !canListen ? "No microphone here: type a question for Tara" : !on ? "Tap to turn on Tara" : state === "idle" ? "Say “Tara” and ask" : state === "listening" ? "Listening…" : state === "thinking" ? "Thinking…" : "Tara";
+  const label = !canListen ? "No microphone here: type a question for Tara" : !on ? "Tap to turn on Tara" : state === "idle" ? "Say “Tara” and ask" : state === "listening" ? "Listening…" : state === "thinking" ? "Thinking… say “Tara” to stop" : "Speaking · say “Tara” to interrupt";
   const size = wall ? 240 : 200;
 
   return (

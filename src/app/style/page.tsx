@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Brand } from "@/components/shared/brand";
 import { AllergyBar } from "@/components/shared/allergy-bar";
+import { OrbStates } from "@/components/shared/orb-states";
 import { AppIcon, type AppIconColor } from "@/components/shared/app-icon";
 import { ScreenMenu } from "@/components/layout/screen-menu";
 import { Badge, Button, Card, CardContent, CardHeader } from "@/components/ui";
@@ -62,12 +63,17 @@ export default function StyleGuide() {
         </section>
 
         <section className={section}>
+          <h2 className={h2}>Tara&rsquo;s orb</h2>
+          <OrbStates />
+        </section>
+
+        <section className={section}>
           <h2 className={h2}>Type</h2>
           <div className="mt-4 space-y-3">
             <p className="font-display text-5xl font-semibold">Wall display 48</p>
             <p className="font-display text-3xl font-semibold">Screen title 30</p>
             <p className="text-lg font-medium">Section heading 18</p>
-            <p className="text-sm">Body 14. Ravi Kumar, 64, right total knee replacement, OR-3.</p>
+            <p className="text-sm">Body 14. Lakshmi Narayanan, 67, right total knee replacement, OR-3.</p>
             <p className="text-xs text-ink-2">Caption 12 · secondary text</p>
             <p className="font-mono text-sm tabular-nums">09:12:45 · 250 mmHg · lot 2291-B</p>
           </div>

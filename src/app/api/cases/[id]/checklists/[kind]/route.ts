@@ -6,6 +6,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   return handle(async () => {
     const { id, kind } = await params;
     const b = await parseBody(req, z.object({ answers: z.record(z.string(), z.union([z.boolean(), z.string().max(300)])), complete: z.boolean().optional() }));
-    return svc.saveWhoChecklist(requireActor(req), id, z.enum(["time_out", "sign_out"]).parse(kind), b.answers, b.complete);
+    return svc.saveWhoChecklist(requireActor(req), id, z.enum(["sign_in", "time_out", "sign_out"]).parse(kind), b.answers, b.complete);
   });
 }

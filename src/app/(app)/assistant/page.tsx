@@ -126,6 +126,9 @@ export default function AssistantPage() {
           if (q) void askRef.current(q);
         },
         onSpeech: (s) => { if (s) setHeardLive("Hearing you…"); },
+        // "Tara" while she thinks or talks: stop her; the full sentence then arrives as the next question
+        peek: () => phase.current === "thinking" || phase.current === "speaking",
+        onPeek: (t) => { if ((phase.current === "thinking" || phase.current === "speaking") && splitWake(t).woke) { req.current++; stopSpeaking(); setPhase("listening"); } },
         onError: () => {},
       });
     } catch (e) {

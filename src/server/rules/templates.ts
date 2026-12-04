@@ -10,7 +10,7 @@ export const KNEE_TEMPLATE: CasePlan = {
     { name: "vancomycin", dose: 1, unit: "g", route: "IV", timing: "pre_incision", note: "Start 60–120 min before incision (penicillin allergy)" },
     { name: "tranexamic acid", dose: 1, unit: "g", route: "IV", timing: "intra_op" },
     { name: "fentanyl", dose: 100, unit: "mcg", route: "IV", timing: "intra_op" },
-    { name: "bupivacaine", dose: 15, unit: "mg", route: "intra-articular", timing: "intra_op" },
+    { name: "bupivacaine", dose: 15, unit: "mg", route: "intrathecal", timing: "pre_incision", note: "0.5% heavy, spinal anaesthesia" },
   ],
   implants: [
     { component: "femoral", size: "5", manufacturer: "Demo Ortho", ref: "DO-FEM-5R" },

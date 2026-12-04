@@ -94,6 +94,8 @@ def producer():
 # ---------- camera 2: instrument tray ----------
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tray_scene  # noqa: E402
+# the standard set-up: each instrument's tag centre in its own slot, left to right in order of use (scene only)
+SLOTS = {i: [tray_scene.COL_X[i - 1], tray_scene.TOP_Y + tray_scene.TAG_Y] for i in range(1, 9)}
 
 DETECTOR = cv2.aruco.ArucoDetector(tray_scene.ARUCO, cv2.aruco.DetectorParameters())
 TRAY_SOURCE = os.environ.get("TRAY_SOURCE", "scene")
@@ -207,7 +209,8 @@ def tray_frame(cap, t0, n, track):
         paused, pos = tray_scene.CONTROL.snapshot()
         layout = {i: [int(x + w / 2), int(y + h / 2)] for i, (x, y, w, h) in found.items()}  # where each tag is (picture pixels)
         tray_stats.update(visible=sorted(found), layout=layout, frame=n, source=TRAY_SOURCE, paused=paused, positions=pos if paused else {},
-                          size=[tray_scene.W, tray_scene.H], sprite=[tray_scene.SPR_W, tray_scene.SPR_H], names=tray_scene.NAMES)
+                          size=[tray_scene.W, tray_scene.H], sprite=[tray_scene.SPR_W, tray_scene.SPR_H], names=tray_scene.NAMES,
+                          slots=SLOTS if TRAY_SOURCE == "scene" else {})
         cond.notify_all()
     return n
 

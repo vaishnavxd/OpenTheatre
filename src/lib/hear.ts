@@ -10,6 +10,7 @@ const START_MS = 120;     // this much loud sound starts a sentence
 const END_MS = 600;       // this much quiet ends it
 const MIN_SPEECH_MS = 250;
 const MAX_MS = 15_000;
+const PEEK_MS = 700;      // while `peek()` is on, check the sentence so far this often (her name while she talks)
 
 /** Turns a sentence of 48 kHz float audio into 16 kHz 16-bit PCM for Whisper. */
 export function toPcm16k(chunks: Float32Array[], rate: number): Int16Array {
@@ -32,6 +33,9 @@ export async function startHearing(o: {
   onText: (text: string) => void;
   onSpeech?: (speaking: boolean) => void;
   onError?: (message: string) => void;
+  /** True while a sentence should be checked before it ends (Tara is talking): `onPeek` gets the words so far. */
+  peek?: () => boolean;
+  onPeek?: (textSoFar: string) => void;
 }): Promise<Hearing> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   const ctx = new AudioContext();
@@ -44,7 +48,7 @@ export async function startHearing(o: {
   src.connect(proc); proc.connect(ctx.destination); // outputs silence; connecting keeps it running
 
   const frameMs = (2048 / ctx.sampleRate) * 1000;
-  let floor = 0.008, lv = 0, loudMs = 0, quietMs = 0, speechMs = 0, inSpeech = false;
+  let floor = 0.008, lv = 0, loudMs = 0, quietMs = 0, speechMs = 0, inSpeech = false, peekAt = 0, peeking = false;
   let pre: Float32Array[] = [], cur: Float32Array[] = [];
   let queue = Promise.resolve();
 
@@ -60,6 +64,14 @@ export async function startHearing(o: {
     });
   };
 
+  // the words so far, straight away and outside the queue: used to hear "Tara" while she is still talking
+  const peekNow = (chunks: Float32Array[]) => {
+    peeking = true;
+    const pcm = toPcm16k(chunks, ctx.sampleRate);
+    fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer as ArrayBuffer })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.text) o.onPeek?.(j.text); }).catch(() => {}).finally(() => { peeking = false; });
+  };
+
   proc.onaudioprocess = (e) => {
     const x = new Float32Array(e.inputBuffer.getChannelData(0));
     let s = 0;
@@ -72,11 +84,12 @@ export async function startHearing(o: {
       pre.push(x);
       if (pre.length * frameMs > PREROLL_MS) pre.shift();
       loudMs = rms > thr ? loudMs + frameMs : 0;
-      if (loudMs >= START_MS) { inSpeech = true; cur = [...pre]; pre = []; quietMs = 0; speechMs = loudMs; o.onSpeech?.(true); }
+      if (loudMs >= START_MS) { inSpeech = true; cur = [...pre]; pre = []; quietMs = 0; speechMs = loudMs; peekAt = 0; o.onSpeech?.(true); }
       return;
     }
     cur.push(x);
     if (rms > thr * 0.7) { quietMs = 0; speechMs += frameMs; } else quietMs += frameMs;
+    if (o.peek?.() && !peeking && speechMs - peekAt >= PEEK_MS) { peekAt = speechMs; peekNow(cur.slice()); }
     if (quietMs >= END_MS || cur.length * frameMs >= MAX_MS) {
       inSpeech = false; loudMs = 0; o.onSpeech?.(false);
       if (speechMs >= MIN_SPEECH_MS) send(cur);

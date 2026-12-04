@@ -9,7 +9,8 @@ function coverFor(allergen: string): Cover {
   if (/penicillin|amoxicillin|ampicillin/.test(a)) return { direct: ["penicillin"], cross: ["cephalosporin"] };
   if (/cephalosporin|cefazolin|\bceph/.test(a)) return { direct: ["cephalosporin"], cross: [] };
   if (/sulfa|sulfonamide/.test(a)) return { direct: ["sulfonamide"], cross: [] };
-  if (/aspirin|nsaid|ibuprofen/.test(a)) return { direct: ["nsaid"], cross: [] };
+  // NSAID hypersensitivity is usually a class effect (COX-1), so any non-selective NSAID counts
+  if (/aspirin|nsaid|ibuprofen|diclofenac|ketorolac|naproxen/.test(a)) return { direct: ["nsaid"], cross: [] };
   if (/codeine|morphine|opioid/.test(a)) return { direct: [], cross: ["opioid"], nameOnly: true };
   return { direct: [], cross: [], nameOnly: true };
 }
@@ -33,7 +34,9 @@ export function allergyRule(ctx: RuleContext, ev: SurgicalEvent): RuleHit[] {
       if (al.severity === "severe") {
         hits.push({ rule: "allergy", severity: "warning", needsReason: true, dedupeKey: key, eventId: ev.id,
           title: `${al.allergen} allergy (${al.reaction.toLowerCase()}): check before giving ${name}`,
-          detail: `Cross-reactivity is low, but this patient had ${al.reaction.toLowerCase()}. Confirm with the anaesthetist.` });
+          detail: name === "cefazolin"
+            ? `Cefazolin has a different side chain from penicillins and current guidance allows it in most penicillin-allergic patients, but this patient had ${al.reaction.toLowerCase()}. Confirm with the anaesthetist.`
+            : `Cross-reactivity is low, but this patient had ${al.reaction.toLowerCase()}. Confirm with the anaesthetist.` });
       } else {
         hits.push({ rule: "allergy", severity: "info", needsReason: false, dedupeKey: key, eventId: ev.id,
           title: `${al.allergen} allergy on record: ${name} is usually tolerated`, detail: `${al.severity} reaction (${al.reaction.toLowerCase()}).` });

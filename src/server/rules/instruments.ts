@@ -14,11 +14,16 @@ export type Layout = Record<number, [number, number]>;
 /**
  * Before surgery: the whole instrument set is counted in. One the camera can't see on the tray right now is
  * counted as in use, so it is still tracked and must be back on the tray at the count out.
+ * `slots` is the standard set-up (each instrument's own place, in order of use): when the camera knows it, that is where
+ * each instrument belongs, so a tray already out of order at the count in is caught too. Otherwise, where it was at the count in.
  */
-export function countIn(caseId: string, visible: number[], at: string, by: string, layout: Layout = {}): Tray {
+export function countIn(caseId: string, visible: number[], at: string, by: string, layout: Layout = {}, slots: Layout = {}): Tray {
   const ids = [...new Set([...Object.keys(INSTRUMENTS).map(Number), ...visible])].sort((a, b) => a - b);
   const seen = new Set(visible);
-  return { caseId, countInAt: at, countInBy: by, order: [], items: ids.map((id) => ({ ...item(id, at, layout[id]), ...(seen.has(id) ? {} : { onTray: false }) })) };
+  return { caseId, countInAt: at, countInBy: by, order: [], items: ids.map((id) => {
+    const i = item(id, at, layout[id]);
+    return { ...i, ...(slots[id] ? { home: slots[id] } : {}), ...(seen.has(id) ? {} : { onTray: false }) };
+  }) };
 }
 const item = (id: number, at: string, home?: [number, number]): TrayItem =>
   ({ id, name: INSTRUMENTS[id] ?? "Instrument", onTray: true, since: at, uses: 0, missed: 0, ...(home ? { home, at: home } : {}) });
@@ -32,15 +37,16 @@ export function misplaced(t: Tray): number[] {
  * One look at the tray during surgery. Returns what was taken and returned, and an out-of-order use:
  * an instrument used for the first time while one planned before it has not been used yet.
  */
-export function observe(t: Tray, visible: number[], at: string, layout: Layout = {}) {
+export function observe(t: Tray, visible: number[], at: string, layout: Layout = {}, slots: Layout = {}) {
   const seen = new Set(visible);
   const taken: TrayItem[] = [], returned: TrayItem[] = [];
   let outOfOrder: { used: TrayItem; skipped: TrayItem[] } | undefined;
   const items = t.items.map((i) => {
     const now = layout[i.id];
-    if (!now) return { ...i };
+    const home = slots[i.id] ?? i.home; // the standard set-up, when the camera knows it
+    if (!now) return { ...i, ...(home ? { home } : {}) };
     const still = !i.at || Math.hypot(now[0] - i.at[0], now[1] - i.at[1]) < 10; // moved since the last look: being carried
-    return { ...i, at: now, still, ...(i.home ? {} : { home: now }) };
+    return { ...i, at: now, still, home: home ?? now };
   });
   for (const id of visible) if (!items.some((i) => i.id === id)) items.push(item(id, at, layout[id])); // added during the case: counted too
   const order = [...t.order];

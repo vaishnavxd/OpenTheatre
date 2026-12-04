@@ -15,11 +15,11 @@ import { checkCase, checkEvent, staleAlertKeys, type RuleContext, type RuleHit }
 import { computeReadiness } from "./rules/readiness";
 import { KNEE_TEMPLATE, planStrings } from "./rules/templates";
 import { medicineOf } from "./rules/parse";
-import { QUESTIONS } from "./who";
+import { QUESTIONS, WHO_LABEL, type WhoKind } from "./who";
 import { warmUp } from "./ai/engine";
 import { buildRecord } from "./ai/record";
 import { allowedFacts, checkNote } from "./rules/note-check";
-import { countIn, countOut, label, observe, tag, type Layout } from "./rules/instruments";
+import { countIn, countOut, label, misplaced as misplacedIds, observe, tag, type Layout } from "./rules/instruments";
 import { cameraBase, ensureCamera } from "./camera";
 
 /** Run a write in one transaction, bump the revision, then tell every open screen. */
@@ -370,30 +370,32 @@ export function ensureTicker() {
 // ---------- instrument tray (camera 2) ----------
 const TRAY_CAMERA: Actor = { name: "Tray camera", role: "circulating_nurse" };
 /** Three looks about a second apart: a hand passing over the tray hides a marker for a moment, not for a second. */
-async function trayVisible(): Promise<{ visible: number[]; layout: Layout }> {
+async function trayVisible(): Promise<{ visible: number[]; layout: Layout; slots: Layout }> {
   const err = await ensureCamera();
   if (err) throw new HttpError(503, "camera_unavailable", err);
   const seen = new Set<number>();
   const layout: Layout = {};
+  let slots: Layout = {};
   for (let k = 0; k < 3; k++) {
     if (k) await new Promise((r) => setTimeout(r, 450));
     const r = await fetch(`${cameraBase}/tray/stats`, { signal: AbortSignal.timeout(2000) });
-    const j = (await r.json()) as { visible: number[]; layout?: Layout };
+    const j = (await r.json()) as { visible: number[]; layout?: Layout; slots?: Layout };
     for (const id of j.visible) seen.add(id);
     Object.assign(layout, j.layout ?? {});
+    slots = j.slots ?? slots;
   }
-  return { visible: [...seen].sort((x, y) => x - y), layout };
+  return { visible: [...seen].sort((x, y) => x - y), layout, slots };
 }
 
 /** Count in (before surgery) or count out (after): what the tray camera sees right now. */
 export async function trayAction(actor: Actor, caseId: string, action: "count_in" | "count_out") {
-  const { visible, layout } = await trayVisible();
+  const { visible, layout, slots } = await trayVisible();
   return write(["trays", "events", "alerts"], (d) => {
     if (!repo.getCase(d, caseId)) notFound("Case", caseId);
     const now = iso(d);
     if (action === "count_in") {
       if (!visible.length) throw new HttpError(409, "conflict", "The tray camera sees no instruments");
-      const tray = countIn(caseId, visible, now, actor.name, layout);
+      const tray = countIn(caseId, visible, now, actor.name, layout, slots);
       repo.saveTray(d, tray);
       systemEvent(d, caseId, `Instrument count in: ${countLine(tray)}, arrangement recorded`, "milestone", now, actor);
       audit(d, actor, "tray.count_in", "case", caseId, undefined, tray);
@@ -401,7 +403,7 @@ export async function trayAction(actor: Actor, caseId: string, action: "count_in
     }
     const before = repo.getTray(d, caseId);
     if (!before) throw new HttpError(409, "conflict", "Count the instruments in first");
-    const { tray, missing, misplaced } = countOut(before, visible, now, actor.name, layout);
+    const { tray, missing, misplaced } = countOut(observe(before, visible, now, layout, slots).tray, visible, now, actor.name, layout);
     repo.saveTray(d, tray);
     const n = tray.items.length;
     for (const a of repo.caseAlerts(d, caseId)) if (a.rule === "instrument_layout" && a.status === "open" && !misplaced.length) repo.saveAlert(d, { ...a, status: "resolved" });
@@ -442,6 +444,26 @@ export function watchTray(caseId: string) {
   return { caseId };
 }
 
+/**
+ * Live check of the tray against its set-up: an instrument that has settled out of its own place raises a warning
+ * (it shows on every screen and Tara mentions it), and the warning clears when the tray is back in order.
+ * Returns true when something changed.
+ */
+function layoutAlert(d: DatabaseSync, caseId: string, out: number[]): boolean {
+  const set = `layout-live:${caseId}:${out.join(",")}:`; // one open alert per set of out-of-place instruments
+  let changed = false;
+  for (const a of repo.caseAlerts(d, caseId))
+    if (a.rule === "instrument_layout" && a.status === "open" && a.dedupeKey?.startsWith(`layout-live:${caseId}:`) && !a.dedupeKey.startsWith(set)) { repo.saveAlert(d, { ...a, status: "resolved" }); changed = true; }
+  if (out.length && repo.caseAlerts(d, caseId).every((a) => !(a.dedupeKey?.startsWith(set) && a.status === "open"))) {
+    changed = raise(d, caseId, [{
+      rule: "instrument_layout", severity: "warning", needsReason: false, dedupeKey: set + Date.now(), // a fresh key: the same move can happen again later
+      title: `Out of place on the tray: ${out.map(label).join(", ")}`,
+      detail: `${out.length === 1 ? "This instrument is" : "These instruments are"} on the tray but not in ${out.length === 1 ? "its" : "their"} own slot of the standard set-up (left to right in order of use). Put ${out.length === 1 ? "it" : "them"} back so the next pick-up and the count out are reliable.`,
+    }]).length > 0 || changed;
+  }
+  return changed;
+}
+
 /** Once a second while a counted-in case runs (until it ends): what left the tray, what came back, and the order of first use. */
 let trayBusy = false;
 export async function tickTray() {
@@ -453,7 +475,7 @@ export async function tickTray() {
     if (await ensureCamera()) return; // camera not available: try again next second
     const r = await fetch(`${cameraBase}/tray/stats`, { signal: AbortSignal.timeout(1500) }).catch(() => null);
     if (!r?.ok) return;
-    const { visible, layout = {} } = (await r.json()) as { visible: number[]; layout?: Layout };
+    const { visible, layout = {}, slots = {} } = (await r.json()) as { visible: number[]; layout?: Layout; slots?: Layout };
     // The tray camera follows one case: the most recently started one. If it has no count yet, the camera counts the
     // tray in by itself, so tracking is always saved. Other running cases keep their record but stop getting updates.
     // shortcut: one tray camera for the whole prototype; a real theatre suite needs one camera per room, matched by room.
@@ -463,7 +485,7 @@ export async function tickTray() {
     if (fresh && visible.length) {
       const rev = tx(() => {
         const now = iso(d);
-        const tray = countIn(fresh.id, visible, now, TRAY_CAMERA.name, layout);
+        const tray = countIn(fresh.id, visible, now, TRAY_CAMERA.name, layout, slots);
         repo.saveTray(d, tray);
         systemEvent(d, fresh.id, `Instrument count in by the tray camera: ${countLine(tray)}`, "milestone", now, TRAY_CAMERA);
         return bumpRev(d);
@@ -473,9 +495,11 @@ export async function tickTray() {
     const live = repo.trays(d).filter((t) => t.caseId === active.id); // after a count out too, so a found instrument shows up
     for (const { caseId } of live) {
       const rev = tx(() => {
-        const { tray, taken, returned, outOfOrder } = observe(repo.getTray(d, caseId)!, visible, iso(d), layout);
+        const before = repo.getTray(d, caseId)!;
+        const { tray, taken, returned, outOfOrder } = observe(before, visible, iso(d), layout, slots);
         repo.saveTray(d, tray);
-        if (!taken.length && !returned.length) return 0;
+        const moved = layoutAlert(d, caseId, misplacedIds(tray)); // an instrument settled out of its place, or went back
+        if (!taken.length && !returned.length && !moved) return 0;
         for (const i of taken) if (i.uses === 1) systemEvent(d, caseId, `${label(i.id)} first used`, "instrument_usage", iso(d), TRAY_CAMERA, { instrument: tag(i.id) });
         if (outOfOrder) raise(d, caseId, [{
           rule: "instrument_order", severity: "warning", needsReason: false, dedupeKey: `order:${caseId}:${outOfOrder.used.id}`,
@@ -604,11 +628,15 @@ export function saveDraftNote(actor: Actor, noteId: string, sections: NoteSectio
 }
 
 const hhmm = (s: string) => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-function caseSummary(d: DatabaseSync, caseId: string, kind: "time_out" | "sign_out", answers?: WhoChecklist["answers"]): string {
+function caseSummary(d: DatabaseSync, caseId: string, kind: WhoKind, answers?: WhoChecklist["answers"]): string {
   const c = repo.getCase(d, caseId)!;
   const p = repo.getPatient(d, c.patientId)!;
   const age = Math.floor((demoNow(d).getTime() - new Date(p.dob).getTime()) / 31_557_600_000);
   const head = `${p.name}, ${age}, ${c.procedure}.`;
+  if (kind === "sign_in") {
+    const allergy = p.allergies.length ? `Allergy: ${p.allergies.map((a) => `${a.allergen.toLowerCase()}, ${a.reaction.toLowerCase()}`).join("; ")}.` : "No known allergies.";
+    return `Sign in complete. ${head} ${allergy} Anaesthesia: ${c.anesthesiaType ?? "as planned"}. Safe to start anaesthesia.`.replace(/\s+/g, " ").trim();
+  }
   if (kind === "sign_out") {
     const say = (id: string) => String(answers?.[id]?.value ?? "none");
     return `Sign out complete. ${head} Counts correct. Specimen: ${say("specimen")}. Equipment problems: ${say("equipment")}. Recovery: ${say("recovery")}.`;
@@ -622,7 +650,7 @@ function caseSummary(d: DatabaseSync, caseId: string, kind: "time_out" | "sign_o
   return `Time out complete. ${head} ${allergy} ${antibiotic} ${implants} ${tq ? `Tourniquet on since ${hhmm(tq.startedAt)}.` : "Tourniquet not yet on."}`.replace(/\s+/g, " ").trim();
 }
 
-export function saveWhoChecklist(actor: Actor, caseId: string, kind: "time_out" | "sign_out", given: Record<string, boolean | string>, complete?: boolean) {
+export function saveWhoChecklist(actor: Actor, caseId: string, kind: WhoKind, given: Record<string, boolean | string>, complete?: boolean) {
   return write(["checklists", "events", "cases"], (d) => {
     if (!repo.getCase(d, caseId)) notFound("Case", caseId);
     const qs = QUESTIONS[kind];
@@ -637,7 +665,7 @@ export function saveWhoChecklist(actor: Actor, caseId: string, kind: "time_out" 
       const missing = qs.filter((q) => { const v = answers[q.id]?.value; return q.type === "check" ? v !== true : typeof v !== "string" || !v.trim(); });
       if (missing.length) throw new HttpError(400, "invalid_body", `Answer every question first (missing: ${missing.map((m) => m.text).join("; ")})`);
       checklist = { ...checklist, completedBy: actor.name, completedAt: now };
-      const label = kind === "time_out" ? "Time out" : "Sign out";
+      const label = WHO_LABEL[kind];
       const ev = systemEvent(d, caseId, `${label} completed`, "milestone", now, actor, { step: label });
       applyEventSideEffects(d, ev);
       summary = caseSummary(d, caseId, kind, answers);

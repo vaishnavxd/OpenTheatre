@@ -197,3 +197,67 @@ test("Tara, note ...: dictations are told apart from questions", async () => {
   assert.equal(dictation("notable bleeding?"), undefined);
   assert.equal(dictation("was the antibiotic given"), undefined);
 });
+
+test("Tara tells notes from questions without a keyword", async () => {
+  const { dictation } = await import("./dictation.ts");
+  // told something: a note
+  assert.equal(dictation("the patient's daughter is waiting outside"), "The patient's daughter is waiting outside");
+  assert.equal(dictation("blood loss about 300 ml"), "Blood loss about 300 ml");
+  assert.equal(dictation("family informed about the delay"), "Family informed about the delay");
+  assert.equal(dictation("drain left in the right knee"), "Drain left in the right knee");
+  // asked to record it, in other words, before or after
+  assert.equal(dictation("jot down that the patient is anxious"), "The patient is anxious");
+  assert.equal(dictation("log patella not resurfaced"), "Patella not resurfaced");
+  assert.equal(dictation("for the record, the surgeon changed the femoral size"), "The surgeon changed the femoral size");
+  assert.equal(dictation("small bleed from the lateral genicular artery, put that in the notes"), "Small bleed from the lateral genicular artery");
+  assert.equal(dictation("the patient has a loose front tooth, keep that in mind"), "The patient has a loose front tooth");
+  assert.equal(dictation("BP dropped to 90 over 60 at cementing, note that"), "BP dropped to 90 over 60 at cementing");
+  // asked, requested, thanked or a timer: not a note
+  for (const q of ["is the patient allergic to latex", "the patient is allergic to latex?", "tell me the blood group", "I need the blood group",
+    "how long has the tourniquet been on", "thank you", "okay thanks Tara", "tourniquet on", "spinal going in", "patient allergies and blood group", "allergies"])
+    assert.equal(dictation(q), undefined, q);
+});
+
+test("wake word: close pronunciations at the start, no false wake on everyday words", () => {
+  for (const t of ["Dora, how long since incision", "Tera any allergies", "Tyra, note that the family was informed", "hey tadah what step are we on",
+    "Tira, blood group", "Dhara what step", "okay Tarra any alerts", "Tadda, note this", "Thera, what step"])
+    assert.equal(splitWake(t).woke, true, t);
+  assert.equal(splitWake("Dora, how long since incision").question, "how long since incision");
+  for (const t of ["Today the patient is stable", "the saw please", "Dear god that was close", "tidy the tray", "data looks fine", "tired already", "Door is open"])
+    assert.equal(splitWake(t).woke, false, t);
+});
+
+test("medical accuracy: NSAID allergy covers the class, common theatre drugs are known, spinal matches the knee plan", () => {
+  const nsaid = { ...ravi, allergies: [{ id: "AL-N", allergen: "Diclofenac", severity: "moderate", reaction: "Urticaria", notedAt: "2018-04-02" }] } as unknown as Patient;
+  assert.equal(checkEvent(ctx({ patient: nsaid }), med("Ketorolac 30 mg IV")).find((h) => h.rule === "allergy")?.severity, "critical");
+  assert.equal(checkEvent(ctx({ patient: nsaid }), med("Paracetamol 1 g IV")).find((h) => h.rule === "allergy"), undefined);
+  for (const d of ["Metronidazole 500 mg IV", "Enoxaparin 40 mg SC", "Midazolam 2 mg IV", "Ropivacaine 150 mg"])
+    assert.equal(checkEvent(ctx(), med(d)).find((h) => h.rule === "drug_unknown"), undefined, d);
+  assert.match(checkEvent(ctx(), med("Cefazolin 2 g IV")).find((h) => h.rule === "allergy")!.detail, /side chain/);
+  const spinal = med("Spinal anaesthesia", "09:00", { payload: { drug: "bupivacaine", dose: 15, unit: "mg", route: "intrathecal" } });
+  assert.equal(checkEvent(ctx(), spinal).find((h) => h.rule === "plan_drug"), undefined);
+});
+
+import { QUESTIONS } from "../../lib/who.ts";
+test("WHO checklist has all three phases with the WHO 2009 items", () => {
+  assert.deepEqual(Object.keys(QUESTIONS), ["sign_in", "time_out", "sign_out"]);
+  assert.ok(QUESTIONS.sign_in.some((q) => /pulse oximeter/i.test(q.text)) && QUESTIONS.sign_in.some((q) => /airway/i.test(q.text)) && QUESTIONS.sign_in.some((q) => /500 ml/.test(q.text)));
+  assert.match(QUESTIONS.time_out.find((q) => q.id === "antibiotic")!.text, /within the last 60 minutes/);
+  assert.ok(QUESTIONS.sign_out.some((q) => /instrument, swab and needle counts/i.test(q.text)));
+});
+
+test("instrument tray: checked against the standard set-up, so a tray already out of order at the count in is caught", () => {
+  const slot = (i: number): [number, number] => [92 + (i - 1) * 92, 220];
+  const slots = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [i, slot(i)])) as Record<number, [number, number]>;
+  // the screenshot: tibial guide (6) in the saw's slot, saw (4) in the femoral guide's slot, femoral guide (5) in use
+  const look = { ...slots, 4: slot(5), 6: slot(4) } as Record<number, [number, number]>;
+  delete look[5];
+  const visible = [1, 2, 3, 4, 6, 7, 8];
+  const t = countIn("C1", visible, "t0", "Tray camera", look, slots);
+  assert.deepEqual(misplaced(t), [4, 6]);                       // caught at once, though the count in saw it that way
+  assert.deepEqual(t.items.find((i) => i.id === 5)?.home, slot(5)); // the one in use still knows its place
+  const settled = observe(observe(t, visible, "t1", look, slots).tray, visible, "t2", look, slots).tray;
+  assert.deepEqual(misplaced(settled), [4, 6]);
+  const tidy = observe(observe(settled, visible, "t3", slots, slots).tray, visible, "t4", slots, slots).tray;
+  assert.deepEqual(misplaced(tidy), []);                         // put back: nothing out of place
+});

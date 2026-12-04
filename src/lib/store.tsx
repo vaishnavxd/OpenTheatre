@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { SESSION_USER } from "@/lib/mock-data";
+import type { WhoKind } from "@/lib/who";
 import { useLive } from "@/lib/use-live";
 import type {
   Alert, AppNotification, AppState, CasePlan, CaseTimer, ClockState, DocumentationStatus, EventStatus, NewCaseInput,
@@ -57,7 +58,7 @@ interface AppDataValue {
   updateNoteSection: (noteId: string, sectionId: string, content: string) => Promise<void>;
   setNoteStatus: (noteId: string, status: DocumentationStatus) => Promise<boolean>;
   resolveNoteFlag: (noteId: string, index: number, reason: string) => Promise<void>;
-  saveWhoChecklist: (caseId: string, kind: "time_out" | "sign_out", answers: Record<string, boolean | string>, complete?: boolean) => Promise<{ summary?: string } | undefined>;
+  saveWhoChecklist: (caseId: string, kind: WhoKind, answers: Record<string, boolean | string>, complete?: boolean) => Promise<{ summary?: string } | undefined>;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   resetDemoData: () => Promise<void>;
@@ -67,7 +68,7 @@ interface AppDataValue {
   eventsForCase: (caseId: string) => SurgicalEvent[];
   alertsForCase: (caseId: string) => Alert[];
   timersForCase: (caseId: string) => CaseTimer[];
-  whoChecklist: (caseId: string, kind: "time_out" | "sign_out") => WhoChecklist | undefined;
+  whoChecklist: (caseId: string, kind: WhoKind) => WhoChecklist | undefined;
   trayFor: (caseId: string) => Tray | undefined;
 }
 
@@ -168,7 +169,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       updateNoteSection: (noteId: string, sectionId: string, content: string) => run(async () => { await post(`/api/notes/${noteId}/sections/${sectionId}`, { content }, "PATCH"); }, undefined),
       setNoteStatus: (noteId: string, status: DocumentationStatus) => run(async () => { await post(`/api/notes/${noteId}/status`, { status }); return true; }, false),
       resolveNoteFlag: (noteId: string, index: number, reason: string) => run(async () => { await post(`/api/notes/${noteId}/flags/${index}/resolve`, { reason }); }, undefined),
-      saveWhoChecklist: (caseId: string, kind: "time_out" | "sign_out", answers: Record<string, boolean | string>, complete?: boolean) =>
+      saveWhoChecklist: (caseId: string, kind: WhoKind, answers: Record<string, boolean | string>, complete?: boolean) =>
         run(() => post<{ summary?: string }>(`/api/cases/${caseId}/checklists/${kind}`, { answers, complete }, "PUT"), undefined),
       markNotificationRead: (id: string) => run(async () => { await post(`/api/notifications/${id}/read`); }, undefined),
       markAllNotificationsRead: () => run(async () => { await post("/api/notifications/read-all"); }, undefined),

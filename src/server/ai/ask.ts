@@ -9,6 +9,17 @@ import { aiMode } from "./mode";
 import { structured } from "./engine";
 import { demoAsk } from "./demo";
 import { buildRecord } from "./record";
+import * as repo from "../repo";
+
+// Tray alerts Tara has already told the team about (kept across reloads of the server code)
+const told = ((globalThis as unknown as { __otTrayTold?: Set<string> }).__otTrayTold ??= new Set<string>());
+/** Open tray problems not yet mentioned, in plain words; marks them as mentioned. `answered`: the answer was about the tray. */
+function trayProblems(caseId: string, answered: boolean): string | undefined {
+  const open = repo.caseAlerts(db(), caseId).filter((a) => a.status === "open" && (a.rule === "instrument_layout" || a.rule === "instrument_count") && !told.has(a.id));
+  open.forEach((a) => told.add(a.id));
+  if (answered || !open.length) return undefined;
+  return open.map((a) => a.title.replace(/\s*\(I-0\d\)/g, "").replace(/^./, (c) => c.toLowerCase())).join("; ");
+}
 
 const AskOut = z.object({
   found: z.boolean(),
@@ -32,6 +43,7 @@ export async function ask(caseId: string, question: string, actor?: Actor): Prom
   const t0 = Date.now();
   const w = splitWake(question); // typed "Tara, ..." reads the same as spoken
   if (w.woke && w.question) question = w.question;
+  if (/^(?:ok(?:ay)?[\s,]+)?(?:thanks?|thank you)\b[\s\w,.!]{0,12}$/i.test(question.trim())) return { found: false, answer: "You're welcome.", spoken: "You're welcome.", sources: [], ms: Date.now() - t0 };
   // "Tara, note that ..." is not a question: it goes into the record as the surgeon's note, and into the operation note
   const note = dictation(question);
   if (note !== undefined && actor) {
@@ -60,5 +72,8 @@ export async function ask(caseId: string, question: string, actor?: Actor): Prom
   // every clock time in the answer must come from the record
   const bad = (answer.match(/\b\d{1,2}:\d{2}\b/g) ?? []).filter((t) => !text.includes(t.padStart(5, "0")) && !text.includes(t));
   if (bad.length) answer += " (check: time not found in the record)";
+  // an open tray problem (an instrument out of place, or not back) is raised once, after whatever was asked
+  const tray = trayProblems(caseId, cited.some((x) => x.id.startsWith("tray")));
+  if (tray) { answer = `${answer} Also: ${tray}.`; spoken = `${spoken} Also, ${tray}.`; }
   return { found, answer, spoken, sources: cited, ms: Date.now() - t0 };
 }

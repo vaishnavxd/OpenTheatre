@@ -13,9 +13,11 @@ import { TrayCamera } from "@/components/shared/tray-camera";
 import { useOverride } from "@/components/shared/use-override";
 import { VoiceAssistant } from "@/components/shared/voice-assistant";
 import { WhoChecklistDialog } from "@/components/shared/who-checklist";
+import { WHO_LABEL, type WhoKind } from "@/lib/who";
+import { misplaced, tag as trayTag } from "@/server/rules/instruments";
+import { speak } from "@/lib/voice-out";
 import { Button, ButtonLink, Dialog } from "@/components/ui";
 import { api } from "@/lib/api";
-import { speak } from "@/lib/voice-out";
 import { useAppData, useDemoNow } from "@/lib/store";
 import { ageFromDob, formatTime } from "@/lib/utils";
 import type { CaseTimer, TimerKind } from "@/types";
@@ -30,24 +32,14 @@ const TIMERS: { kind: TimerKind; label: string }[] = [
 
 export default function WallDisplay() {
   const { caseId } = useParams<{ caseId: string }>();
-  const { caseById, patientById, eventsForCase, alertsForCase, timersForCase, setStep, timerAction, ackAlert, online, endSession, checklists } = useAppData();
+  const { caseById, patientById, eventsForCase, alertsForCase, timersForCase, setStep, timerAction, ackAlert, online, endSession, checklists, trayFor } = useAppData();
   const router = useRouter();
   const [cam, setCam] = useState<"tray" | "field">("tray");
   const now = useDemoNow(1000);
   const [said, setSaid] = useState<Said | null>(null);
-  const [who, setWho] = useState<"time_out" | "sign_out" | null>(null);
+  const [who, setWho] = useState<WhoKind | null>(null);
   const [ending, setEnding] = useState(false);
   const { guard, dialog } = useOverride();
-  // Tara says new instrument alerts out loud (missing, out of place, out of order), so nobody has to be looking at the screen.
-  const announced = useRef<Set<string> | null>(null);
-  const caseAlerts = alertsForCase(caseId);
-  useEffect(() => {
-    const open = caseAlerts.filter((a) => a.status === "open" && a.rule.startsWith("instrument"));
-    if (!announced.current) { announced.current = new Set(open.map((a) => a.id)); return; } // not the ones already there when the page opened
-    const fresh = open.filter((a) => !announced.current!.has(a.id));
-    fresh.forEach((a) => announced.current!.add(a.id));
-    if (fresh.length) void speak(`Attention. ${fresh.map((a) => a.title.replace(/\s*\(I-\d+\)/g, "")).join(". ")}.`);
-  }, [caseAlerts]);
   const c = caseById(caseId);
   const patient = c && patientById(c.patientId);
   // once this screen ends the case (straight away, or after a reason was given), go to the note
@@ -72,9 +64,20 @@ export default function WallDisplay() {
   const record = eventsForCase(caseId).filter((e) => e.status !== "rejected").reverse().slice(0, 12);
   const limit = c.plan?.tourniquetLimitMin ?? 60;
   const live = c.status === "in_progress";
-  const doneAt = (k: "time_out" | "sign_out") => checklists.find((w) => w.caseId === caseId && w.kind === k && w.completedAt)?.completedAt;
-  // the one checklist the team should do next, so nobody has to remember which button
-  const nextCheck = !doneAt("time_out") ? "time_out" : current >= steps.length - 2 && !doneAt("sign_out") ? "sign_out" : null;
+  // what Tara raises at End case: instruments not back on the tray, and ones back but out of their place
+  const tray = trayFor(caseId);
+  const trayIssues = tray ? [
+    ...tray.items.filter((i) => !i.onTray).map((i) => `${i.name} (${trayTag(i.id)}) is not back on the tray`),
+    ...misplaced(tray).map((id) => `${tray.items.find((i) => i.id === id)?.name} (${trayTag(id)}) is on the tray but out of its place`),
+  ] : [];
+  function openEnd() {
+    if (trayIssues.length) void speak(`Before you end the case: ${trayIssues.map((t) => t.replace(/\s*\(I-\d+\)/g, "")).join(". ")}.`);
+    setEnding(true);
+  }
+  const doneAt = (k: WhoKind) => checklists.find((w) => w.caseId === caseId && w.kind === k && w.completedAt)?.completedAt;
+  // the one WHO checklist the team should do next, so nobody has to remember which button:
+  // sign in before anaesthesia, time out before the incision, sign out at closure
+  const nextCheck: WhoKind | null = !doneAt("sign_in") ? "sign_in" : !doneAt("time_out") ? "time_out" : current >= steps.length - 2 && !doneAt("sign_out") ? "sign_out" : null;
 
   return (
     <div className="space-y-5 py-2">
@@ -96,7 +99,7 @@ export default function WallDisplay() {
             <span className="font-mono tabular-nums">{formatTime(now.toISOString())}:{String(now.getSeconds()).padStart(2, "0")}</span>
           </p>
           <div className="mt-3 flex justify-end gap-3">
-            {live && <Button size="lg" variant="secondary" onClick={() => setEnding(true)}>End case</Button>}
+            {live && <Button size="lg" variant="secondary" onClick={openEnd}>End case</Button>}
             {c.status === "completed" && <ButtonLink href={`/documentation/${caseId}`} size="lg">Write the note</ButtonLink>}
           </div>
         </div>
@@ -112,11 +115,12 @@ export default function WallDisplay() {
             {live && current < steps.length - 1 && <Button size="sm" variant="secondary" onClick={() => setStep(caseId, { advance: true })}>Next step</Button>}
           </div>
           {live && nextCheck && (
-            <Button size="lg" className="mb-3 w-full" onClick={() => setWho(nextCheck)}>{nextCheck === "time_out" ? "Do the time out" : "Do the sign out"}</Button>
+            <Button size="lg" className="mb-3 w-full" onClick={() => setWho(nextCheck)}>Do the {WHO_LABEL[nextCheck].toLowerCase()}</Button>
           )}
           <p className="mb-3 flex flex-wrap gap-x-4 text-lg text-ink-3">
-            <span className={doneAt("time_out") ? "text-ok-ink" : ""}>Time out {doneAt("time_out") ? `✓ ${formatTime(doneAt("time_out")!)}` : "not done"}</span>
-            <span className={doneAt("sign_out") ? "text-ok-ink" : ""}>Sign out {doneAt("sign_out") ? `✓ ${formatTime(doneAt("sign_out")!)}` : "not done"}</span>
+            {(["sign_in", "time_out", "sign_out"] as const).map((k) => (
+              <span key={k} className={doneAt(k) ? "text-ok-ink" : ""}>{WHO_LABEL[k]} {doneAt(k) ? `✓ ${formatTime(doneAt(k)!)}` : "not done"}</span>
+            ))}
           </p>
           {steps.length === 0 && <p className="text-xl text-ink-3">No steps in the plan.</p>}
           <ol className="space-y-1">
@@ -148,7 +152,7 @@ export default function WallDisplay() {
                     {t ? <Elapsed start={t.startedAt} end={t.stoppedAt} /> : "–"}
                   </p>
                   <p className="mt-1 min-h-6 text-lg text-ink-3">
-                    {kind === "tourniquet" ? (running ? `${c.plan?.tourniquetPressure ?? ""} mmHg · alert ${limit} min` : t ? "off" : "") : t && !running ? "stopped" : ""}
+                    {kind === "tourniquet" ? (running ? `${c.plan?.tourniquetPressure ?? ""} mmHg · alert ${limit} min, release by ${limit + 60}` : t ? "off" : "") : t && !running ? "stopped" : ""}
                   </p>
                   {live && (
                     <Button className="mt-2" size="sm" variant={running ? "secondary" : "primary"} onClick={() => timerAction(caseId, kind, running ? "stop" : "start")}>
@@ -208,6 +212,12 @@ export default function WallDisplay() {
       {dialog}
       <Dialog open={ending} onClose={() => setEnding(false)} title="End this case?" size="sm"
         footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Keep going</Button><Button variant="danger" onClick={async () => { setEnding(false); endedHere.current = true; await guard((reason) => endSession(caseId, reason ? { reason } : undefined), "The instrument count is not complete", "End case anyway"); }}>End case</Button></>}>
+        {trayIssues.length > 0 && (
+          <div role="alert" className="mb-3 rounded-xl border border-warn/50 bg-warn/10 p-3 text-sm">
+            <p className="font-medium text-warn-ink">Tara: check the tray before you end the case</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">{trayIssues.map((t) => <li key={t}>{t}</li>)}</ul>
+          </div>
+        )}
         <p className="text-sm text-ink-2">The timers stop and Tara drafts the operation note straight away. Count the instruments out first.</p>
       </Dialog>
       {who && <WhoChecklistDialog caseId={caseId} kind={who} open onClose={() => setWho(null)} large />}

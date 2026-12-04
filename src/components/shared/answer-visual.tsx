@@ -2,6 +2,7 @@
 
 // Turns the record lines an answer cites into pictures: allergy bar, live timers, implant size tiles,
 // medicine cards, event times, step progress, checklist rings. Anything without a picture falls back to the text answer.
+import { WHO_LABEL, type WhoKind } from "@/lib/who";
 import { Elapsed } from "@/components/shared/elapsed";
 import { Check, CircleHelp, ClipboardCheck, Clock, Pill } from "lucide-react";
 import { AllergyBar } from "@/components/shared/allergy-bar";
@@ -257,7 +258,7 @@ export function AnswerVisual({ caseId, ask, wall = false }: { caseId: string; as
       if (w?.completedAt) out.push(
         <div key={id} className={cn("flex items-center gap-3 rounded-2xl border border-line bg-inset", wall ? "p-5" : "p-3.5")}>
           <span className={cn("grid shrink-0 place-items-center rounded-full bg-ok/20 text-ok-ink", wall ? "h-16 w-16" : "h-10 w-10")}><Check className={wall ? "h-8 w-8" : "h-5 w-5"} aria-hidden="true" /></span>
-          <div className="text-left"><p className={cn("font-semibold", wall ? "text-3xl" : "text-base")}>{a === "time_out" ? "Time out" : "Sign out"} done</p><p className={cn("tabular-nums text-ink-2", wall ? "text-2xl" : "text-sm")}>{formatTime(w.completedAt)} · {w.completedBy}</p></div>
+          <div className="text-left"><p className={cn("font-semibold", wall ? "text-3xl" : "text-base")}>{WHO_LABEL[a as WhoKind] ?? "Checklist"} done</p><p className={cn("tabular-nums text-ink-2", wall ? "text-2xl" : "text-sm")}>{formatTime(w.completedAt)} · {w.completedBy}</p></div>
         </div>,
       );
     } else if (kind === "prep") {

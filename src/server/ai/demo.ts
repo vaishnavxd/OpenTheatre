@@ -17,8 +17,15 @@ export function demoAsk(record: string, question: string) {
   if (/allerg/.test(q)) {
     const lines = ids(record, "allergy:");
     const named = lines.filter((l) => !l.startsWith("[allergy:none"));
-    const yesNo = /^(is|are|does|do|has|have|any)\b/.test(q);
-    const answer = named.length ? `${yesNo ? "Yes. " : ""}${named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ")}.` : "No known allergies.";
+    const all = named.map((l) => textOf(l).replace(/^Allergy: /, "")).join("; ");
+    // "allergic to latex?" / "any latex allergy?": answer for that substance, never a blanket "yes"
+    const asked = (q.match(/allergic to ([a-z][a-z -]*?)\s*(?:\?|$|\bor\b|,)/) ?? q.match(/(?:any |an? )?([a-z][a-z-]*) allerg/))?.[1]?.replace(/^(the|any|a|an)\s+/, "");
+    const general = !asked || /^(anything|any|what|which|known|drug|drugs|medicine|medicines|patient|he|she|they|is|are|does)$/.test(asked);
+    const hit = !general && named.find((l) => textOf(l).toLowerCase().includes(asked!.split(" ")[0]));
+    const answer = !named.length ? "No known allergies."
+      : general ? `${all}.`
+      : hit ? `Yes. ${textOf(hit).replace(/^Allergy: /, "")}.`
+      : `No ${asked} allergy on record. Recorded allergies: ${all}.`;
     return { found: true, answer, spoken: answer.replace(/\bIV\b/g, "I V"), sourceIds: lines.map(idOf) };
   }
   if ((/implant|femoral|tibial|insert|component/.test(q) || (/size/.test(q) && /plan/.test(q))) && !/guide|tray|instrument/.test(q)) { // "femoral guide" is an instrument, not the implant
@@ -68,8 +75,8 @@ export function demoAsk(record: string, question: string) {
     const line = ids(record, "step")[0];
     if (line) { const a = textOf(line) + "."; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
   }
-  if (/time ?out|sign ?out/.test(q)) {
-    const line = ids(record, `checklist:${/sign ?out/.test(q) ? "sign_out" : "time_out"}`)[0];
+  if (/time ?out|sign ?out|sign ?in\b/.test(q)) {
+    const line = ids(record, `checklist:${/sign ?out/.test(q) ? "sign_out" : /sign ?in/.test(q) ? "sign_in" : "time_out"}`)[0];
     if (line) { const a = `Yes. ${textOf(line)}.`; return { found: true, answer: a, spoken: a, sourceIds: [idOf(line)] }; }
   }
   if (/arrangement|layout|out of place|in place|instrument|equipment|\bkit\b|tray|\bcount\b|\btools?\b|scalpel|forceps|retractor|\bsaw\b|guide|cement gun|needle holder/.test(q)) {
@@ -80,7 +87,12 @@ export function demoAsk(record: string, question: string) {
     const one = best > 0 && top.length === 1 ? top[0][0] : undefined;
     const line = one ?? ids(record, "tray]")[0] ?? ids(record, "tray")[0];
     if (one) { const a = textOf(one); return { found: true, answer: a, spoken: a.replace(/\s*\(I-0\d\)/, ""), sourceIds: [idOf(one)] }; }
-    if (line) { const a = textOf(line); return { found: true, answer: a, spoken: a.split(". ").slice(1, 3).join(". ") + ".", sourceIds: [idOf(line)] }; }
+    if (line) {
+      const a = textOf(line);
+      const away = a.match(/out of place: ([^.]+)\./)?.[1];
+      const spoken = a.split(". ").slice(1, 2).join(". ") + "." + (away ? ` Out of place: ${away.replace(/\s*\(I-0\d\)/g, "")}.` : " Everything on the tray is in its place.");
+      return { found: true, answer: a, spoken, sourceIds: [idOf(line)] };
+    }
   }
   if (/antibiotic/.test(q)) {
     const line = ids(record, "event:").reverse().find((l) => normaliseDrug(what(l))?.prophylaxis);

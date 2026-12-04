@@ -50,7 +50,7 @@ const MORE_NAV_ITEMS: NavItem[] = [
   { label: "Pre-op lists", href: "/planning", icon: ClipboardCheck, color: "orange" },
   { label: "Operating rooms", href: "/operating-room", icon: MonitorDot, color: "indigo" },
   { label: "Event log", href: "/event-timeline", icon: Activity, color: "pink" },
-  { label: "Reports", href: "/reports", icon: BarChart3, color: "mint" },
+  { label: "Quality and safety", href: "/reports", icon: BarChart3, color: "mint" },
 ];
 
 function BrandMark({ compact }: { compact?: boolean }) {

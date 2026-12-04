@@ -4,13 +4,13 @@ import { useState } from "react";
 import { Button, Dialog } from "@/components/ui";
 import { speak } from "@/lib/voice-out";
 import { useAppData } from "@/lib/store";
-import { QUESTIONS } from "@/lib/who";
+import { QUESTIONS, WHO_LABEL, type WhoKind } from "@/lib/who";
 import { formatTime } from "@/lib/utils";
 
 const PROPHYLAXIS = /vancomycin|cefazolin|cefuroxime|clindamycin|gentamicin|ampicillin|piperacillin/i;
 
-/** WHO Time Out / Sign Out. Complete needs every question answered; the spoken summary is built by the server from the record. */
-export function WhoChecklistDialog({ caseId, kind, open, onClose, large = false }: { caseId: string; kind: "time_out" | "sign_out"; open: boolean; onClose: () => void; large?: boolean }) {
+/** WHO Sign In / Time Out / Sign Out. Complete needs every question answered; the spoken summary is built by the server from the record. */
+export function WhoChecklistDialog({ caseId, kind, open, onClose, large = false }: { caseId: string; kind: WhoKind; open: boolean; onClose: () => void; large?: boolean }) {
   const { whoChecklist, saveWhoChecklist, eventsForCase } = useAppData();
   const saved = whoChecklist(caseId, kind);
   const qs = QUESTIONS[kind];
@@ -19,7 +19,7 @@ export function WhoChecklistDialog({ caseId, kind, open, onClose, large = false 
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
   const value = (id: string) => local[id] ?? saved?.answers[id]?.value ?? (id === "antibiotic" && given ? true : id === "counts" ? false : kind === "sign_out" && qs.find((q) => q.id === id)?.type === "text" ? "" : false);
-  const title = kind === "time_out" ? "Time out" : "Sign out";
+  const title = WHO_LABEL[kind];
   const text = large ? "text-2xl" : "text-sm";
 
   async function complete() {

@@ -1,336 +1,149 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import {
-  RxActivityLog,
-  RxArrowTopRight,
-  RxBarChart,
-  RxCheckCircled,
-  RxClock,
-  RxDesktop,
-  RxDownload,
-  RxMixerVertical,
-  RxReader,
-} from "react-icons/rx";
-import { PageHeader } from "@/components/layout/page-header";
-import { Stat } from "@/components/shared/stat";
-import {
-  CaseVolumeChart,
-  CumulativeMinutesChart,
-  DurationTrendChart,
-  EventMixChart,
-  OrUtilizationChart,
-} from "@/components/shared/charts";
-import { useAppData } from "@/lib/store";
-import { analyticsSeries, HOSPITAL_NAME } from "@/lib/mock-data";
-import {
-  Badge,
-  Button,
-  ButtonLink,
-  Card,
-  CardContent,
-  CardHeader,
-  Progress,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, FileText, Mic, ShieldCheck, Syringe, XCircle } from "lucide-react";
+import { useAppData, useDemoNow } from "@/lib/store";
+import { WHO_LABEL, type WhoKind } from "@/lib/who";
+import { medicineOf } from "@/server/rules/parse";
+import { cn, formatTime } from "@/lib/utils";
+import type { SurgicalCase } from "@/types";
 
+const PHASES: WhoKind[] = ["sign_in", "time_out", "sign_out"];
+const mins = (a: string, b: Date | string) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000));
+
+/**
+ * Quality and safety, worked out from the confirmed record: no manual audit, no typed-in numbers.
+ * WHO checklist compliance, antibiotic prophylaxis timing, how often the team accepts what the AI heard, safety alerts, and times per case.
+ */
 export default function ReportsPage() {
-  const { cases, events, notes, rooms } = useAppData();
-  const { toast } = useToast();
-  const [dateRange, setDateRange] = useState<"7d" | "30d" | "90d" | "ytd">("7d");
+  const { cases, events, timers, checklists, alerts, notes, patientById } = useAppData();
+  const now = useDemoNow(30_000);
 
-  const completedCases = cases.filter((c) => c.status === "completed");
-  const pendingDocs = notes.filter((n) => n.status !== "approved").length;
-  const avgDurationMins = 95;
-  const avgUtilization = 78;
+  const started = cases.filter((c) => c.status === "in_progress" || c.status === "completed");
+  const done = (c: SurgicalCase, k: WhoKind) => checklists.find((w) => w.caseId === c.id && w.kind === k && w.completedAt);
+  const clock = (c: SurgicalCase, kind: string) => timers.filter((t) => t.caseId === c.id && t.kind === kind)[0];
 
-  // Chart data
-  const procedureCategoriesData = [
-    { name: "Orthopaedic", value: 42 },
-    { name: "General / Lap", value: 28 },
-    { name: "Vascular", value: 16 },
-    { name: "Trauma Emergency", value: 14 },
-  ];
-
-  const orUtilizationData = [
-    { room: "OR-1", utilization: 86 },
-    { room: "OR-2", utilization: 79 },
-    { room: "OR-3", utilization: 74 },
-    { room: "OR-4", utilization: 82 },
-    { room: "OR-5", utilization: 68 },
-  ];
-
-  const caseStatusDistribution = [
-    { name: "Completed", value: completedCases.length || 6 },
-    { name: "Scheduled", value: cases.filter((c) => c.status === "scheduled").length || 3 },
-    { name: "In Progress", value: cases.filter((c) => c.status === "in_progress").length || 1 },
-    { name: "Cancelled", value: cases.filter((c) => c.status === "cancelled").length || 1 },
-  ];
-
-  const plannedVsActualData = [
-    { phase: "Induction", planned: 20, actual: 22 },
-    { phase: "Positioning", planned: 15, actual: 18 },
-    { phase: "Time-Out", planned: 5, actual: 4 },
-    { phase: "Incision", planned: 45, actual: 42 },
-    { phase: "Closure", planned: 25, actual: 23 },
-    { phase: "Sign-Out", planned: 10, actual: 9 },
-  ];
-
-  const handleExportCSV = () => {
-    const headers = ["Metric", "Value", "Benchmark", "Variance"];
-    const rows = [
-      ["Total Surgical Cases", cases.length, "20", "+2"],
-      ["Completed Procedures", completedCases.length, "15", "+0"],
-      ["Average Procedure Duration", `${avgDurationMins} min`, "90 min", "+5 min"],
-      ["Operating Room Fleet Utilization", `${avgUtilization}%`, "75%", "+3%"],
-      ["Pending Documentation Queue", pendingDocs, "2", "+1"],
-    ];
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `ot_copilot_analytics_${dateRange}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast({ title: "CSV Analytics Exported", description: "Metrics file downloaded." });
+  // antibiotic prophylaxis: the first confirmed prophylactic dose, inside its window before the incision
+  const abx = (c: SurgicalCase) => {
+    const inc = clock(c, "incision");
+    if (!inc) return { state: "waiting" as const, text: "No incision yet" };
+    const doses = events.filter((e) => e.caseId === c.id && e.status === "confirmed").map((e) => ({ e, m: medicineOf(e) })).filter((x) => x.m?.drug?.prophylaxis);
+    const before = doses.filter((x) => new Date(x.e.timestamp) <= new Date(inc.startedAt));
+    if (!before.length) return { state: "missed" as const, text: `None before the incision at ${formatTime(inc.startedAt)}` };
+    const last = before[before.length - 1];
+    const gap = mins(last.e.timestamp, inc.startedAt);
+    const [lo, hi] = last.m!.drug!.prophylaxis!.windowMin;
+    const ok = gap >= lo && gap <= hi;
+    return { state: ok ? "ok" as const : "late" as const, text: `${last.m!.drug!.name[0].toUpperCase()}${last.m!.drug!.name.slice(1)} ${gap} min before incision (window ${lo}–${hi})` };
   };
 
-  const handleExportPDF = () => {
-    window.print();
+  const withIncision = started.filter((c) => clock(c, "incision"));
+  const abxOk = withIncision.filter((c) => abx(c).state === "ok").length;
+  const heard = events.filter((e) => ["audio", "visual", "video"].includes(e.source));
+  const confirmedAi = heard.filter((e) => e.status === "confirmed").length, rejectedAi = heard.filter((e) => e.status === "rejected").length;
+  const reviewedAi = confirmedAi + rejectedAi;
+  const critical = alerts.filter((a) => a.severity === "critical");
+  const withReason = alerts.filter((a) => a.ackReason);
+  const openAlerts = alerts.filter((a) => a.status === "open");
+  const signed = notes.filter((n) => n.status === "approved").length;
+  const finished = cases.filter((c) => c.status === "completed");
+
+  const phaseRate = (k: WhoKind) => {
+    const due = k === "sign_out" ? finished : started;
+    return { n: due.filter((c) => done(c, k)).length, of: due.length };
   };
+
+  const kpis = [
+    { icon: ClipboardCheck, label: "WHO checklist", value: PHASES.map((k) => { const r = phaseRate(k); return `${r.n}/${r.of}`; }).join(" · "), note: "Sign in · Time out · Sign out (sign out counts finished cases)" },
+    { icon: Syringe, label: "Antibiotic on time", value: withIncision.length ? `${abxOk} of ${withIncision.length}` : "–", note: "Prophylaxis inside its window before the incision" },
+    { icon: Mic, label: "AI entries accepted", value: reviewedAi ? `${Math.round((confirmedAi / reviewedAi) * 100)}%` : "–", note: `${confirmedAi} confirmed, ${rejectedAi} rejected, ${heard.length - reviewedAi} waiting for the nurse` },
+    { icon: ShieldCheck, label: "Safety alerts", value: String(alerts.length), note: `${critical.length} critical · ${withReason.length} overridden with a reason · ${openAlerts.length} open` },
+    { icon: FileText, label: "Notes signed", value: `${signed} of ${finished.length}`, note: "Operation notes signed for finished cases" },
+  ];
 
   return (
-    <div className="space-y-8 max-w-[1600px] mx-auto">
-      <div className="no-print">
-        <PageHeader
-          eyebrow="Reports"
-          title="Theatre reports"
-          description={`Case volume, room use and documentation turnaround for ${HOSPITAL_NAME}.`}
-          actions={
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center gap-1 rounded-xl bg-inset border border-line p-1 text-xs">
-                {(["7d", "30d", "90d", "ytd"] as const).map((range) => (
-                  <button
-                    key={range}
-                    type="button"
-                    onClick={() => setDateRange(range)}
-                    className={`rounded-lg px-3.5 py-1.5 font-mono text-[10px] font-semibold transition-all ${
-                      dateRange === range
-                        ? "bg-accent text-white font-semibold"
-                        : "text-ink-2 hover:text-ink"
-                    }`}
-                  >
-                    {range === "7d" ? "7 Days" : range === "30d" ? "30 Days" : range === "90d" ? "Quarter" : "YTD"}
-                  </button>
-                ))}
-              </div>
-
-              <Button variant="secondary" size="md" onClick={handleExportCSV} className="rounded-xl">
-                <RxDownload className="mr-1.5 h-4 w-4" /> Export CSV
-              </Button>
-              <Button variant="secondary" size="md" onClick={handleExportPDF} className="rounded-xl">
-                <RxReader className="mr-1.5 h-4 w-4" /> Print PDF
-              </Button>
-            </div>
-          }
-        />
+    <div className="mx-auto max-w-6xl space-y-8">
+      <div>
+        <h1 className="font-display text-3xl font-semibold">Quality and safety</h1>
+        <p className="mt-1 max-w-2xl text-ink-2">Worked out from the confirmed theatre record as it happens: no manual audit and no typed-in figures. Today, {cases.length} cases, {started.length} started.</p>
       </div>
 
-      {/* KPI Section */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat
-          label="Total Surgeries"
-          value={cases.length}
-          hint="+8% vs. prior period"
-          icon={<RxCheckCircled className="h-4 w-4" />}
-          tone="navy"
-        />
-        <Stat
-          label="Completed"
-          value={completedCases.length}
-          hint="100% sign-out cleared"
-          icon={<RxCheckCircled className="h-4 w-4" />}
-          tone="success"
-        />
-        <Stat
-          label="Avg. Duration"
-          value={`${avgDurationMins}m`}
-          hint="Within 6% target window"
-          icon={<RxClock className="h-4 w-4" />}
-          tone="navy"
-        />
-        <Stat
-          label="Suite Occupancy"
-          value={`${avgUtilization}%`}
-          hint="Target benchmark: 75%"
-          icon={<RxDesktop className="h-4 w-4" />}
-          tone="teal"
-        />
-        <Stat
-          label="Pending Notes"
-          value={pendingDocs}
-          hint="Awaiting surgeon review"
-          icon={<RxReader className="h-4 w-4" />}
-          tone="warning"
-        />
-      </div>
+      <section aria-label="Key figures" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {kpis.map((k) => (
+          <div key={k.label} className="rounded-2xl border border-line bg-surface p-4">
+            <p className="flex items-center gap-2 text-sm text-ink-2"><k.icon className="h-4 w-4 text-accent" aria-hidden="true" />{k.label}</p>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">{k.value}</p>
+            <p className="mt-1 text-xs leading-snug text-ink-3">{k.note}</p>
+          </div>
+        ))}
+      </section>
 
-      {/* Recharts Grid (5 Required Charts) */}
-      <div className="grid grid-cols-1 gap-7 md:grid-cols-2">
-        {/* Chart 1: Surgeries Over Time */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Weekly Volume</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Surgeries Over Time</h3>
-          </div>
-          <div>
-            <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-ink-2">
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-elevated" /> Scheduled
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-accent" /> Completed
-              </span>
-            </div>
-            <CaseVolumeChart data={analyticsSeries.weeklyCases} height={210} />
-          </div>
+      <section aria-label="Cases" className="space-y-3">
+        <h2 className="text-sm font-medium text-ink-2">Each case</h2>
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead className="border-b border-line text-xs text-ink-3">
+              <tr>
+                <th className="px-4 py-3 font-medium">Patient and procedure</th>
+                <th className="px-4 py-3 font-medium">WHO checklist</th>
+                <th className="px-4 py-3 font-medium">Antibiotic prophylaxis</th>
+                <th className="px-4 py-3 text-right font-medium">Anaesthesia to incision</th>
+                <th className="px-4 py-3 text-right font-medium">Incision to closure</th>
+                <th className="px-4 py-3 text-right font-medium">Tourniquet</th>
+                <th className="px-4 py-3 text-right font-medium">Alerts</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {cases.map((c) => {
+                const an = clock(c, "anaesthesia"), inc = clock(c, "incision"), tq = clock(c, "tourniquet");
+                const a = abx(c);
+                const tqMin = tq ? mins(tq.startedAt, tq.stoppedAt ?? now) : undefined;
+                const caseAlerts = alerts.filter((x) => x.caseId === c.id);
+                return (
+                  <tr key={c.id}>
+                    <td className="px-4 py-3">
+                      <Link href={`/theatre/${c.id}/display`} className="font-medium hover:underline">{patientById(c.patientId)?.name}</Link>
+                      <span className="block text-xs text-ink-3">{c.procedure} · {c.orRoom} · {c.status === "in_progress" ? "in theatre" : c.status}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="flex flex-wrap gap-1">
+                        {PHASES.map((k) => (
+                          <span key={k} className={cn("rounded-full px-2 py-0.5 text-xs", done(c, k) ? "bg-ok/15 text-ok-ink" : "bg-inset text-ink-3")}>{done(c, k) ? "✓ " : ""}{WHO_LABEL[k]}</span>
+                        ))}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn("flex items-start gap-1.5 text-xs", a.state === "ok" ? "text-ok-ink" : a.state === "waiting" ? "text-ink-3" : "text-critical")}>
+                        {a.state === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : a.state !== "waiting" ? <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}{a.text}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{an && inc ? `${mins(an.startedAt, inc.startedAt)} min` : "–"}</td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">{inc ? `${mins(inc.startedAt, inc.stoppedAt ?? now)} min${inc.stoppedAt ? "" : " so far"}` : "–"}</td>
+                    <td className={cn("px-4 py-3 text-right font-mono tabular-nums", tqMin !== undefined && tqMin >= 120 && "text-critical")}>{tqMin !== undefined ? `${tqMin} min${tq!.stoppedAt ? "" : " on"}` : "–"}</td>
+                    <td className="px-4 py-3 text-right">
+                      {caseAlerts.length ? <span className="inline-flex items-center gap-1 text-xs"><AlertTriangle className={cn("h-3.5 w-3.5", caseAlerts.some((x) => x.severity === "critical") ? "text-critical" : "text-warn-ink")} aria-hidden="true" />{caseAlerts.length}</span> : <span className="text-ink-3">0</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
+      </section>
 
-        {/* Chart 2: Procedures by Category */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Case Mix</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Procedures by Specialty</h3>
-          </div>
-          <div className="grid grid-cols-2 items-center gap-4">
-            <EventMixChart data={procedureCategoriesData} height={200} />
-            <div className="space-y-2 text-xs">
-              {procedureCategoriesData.map((cat, i) => (
-                <div key={i} className="flex justify-between items-center text-ink-2">
-                  <span className="truncate font-sans">{cat.name}</span>
-                  <span className="tabular-nums font-mono text-ink font-semibold">{cat.value}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Chart 3: Operating Room Utilization */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Suite Occupancy</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Operating Room Fleet Utilization</h3>
-          </div>
-          <OrUtilizationChart data={orUtilizationData} height={210} />
-        </div>
-
-        {/* Chart 4: Case Status Distribution */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Operational Flow</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Case Status Distribution</h3>
-          </div>
-          <div className="grid grid-cols-2 items-center gap-4">
-            <EventMixChart data={caseStatusDistribution} height={200} />
-            <div className="space-y-2 text-xs">
-              {caseStatusDistribution.map((st, i) => (
-                <div key={i} className="flex justify-between items-center text-ink-2">
-                  <span className="truncate font-sans">{st.name}</span>
-                  <span className="tabular-nums font-mono text-ink font-semibold">{st.value} cases</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Chart 5: Planned vs. Actual Duration (Span 2 Cols) */}
-        <div className="md:col-span-2 rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Variance Analysis</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Planned vs. Actual Phase Duration</h3>
-          </div>
-          <div>
-            <div className="mb-3 flex items-center justify-between text-xs text-ink-2">
-              <div className="flex items-center gap-4 font-mono text-[11px]">
-                <span className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-elevated" /> Planned Target
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-accent" /> Actual Recorded Minutes
-                </span>
-              </div>
-              <span className="text-xs font-medium text-accent">High Correlation (R² = 0.94)</span>
-            </div>
-            <CumulativeMinutesChart data={plannedVsActualData} height={230} />
-          </div>
-        </div>
-      </div>
-
-      {/* Additional Reports */}
-      <div className="grid grid-cols-1 gap-7 md:grid-cols-2">
-        {/* Surgeon Caseload */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Clinicians</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Surgeon Caseload Activity</h3>
-          </div>
-          <div className="divide-y divide-line">
-            {[
-              { name: "Dr. Amina Haddad", specialty: "Orthopaedics", cases: 14, onTime: "96%" },
-              { name: "Mr. Ronald Miller", specialty: "General Surgery", cases: 11, onTime: "91%" },
-              { name: "Ms. Sarah Jenkins", specialty: "Vascular", cases: 8, onTime: "94%" },
-              { name: "Dr. Marcus Bell", specialty: "Trauma", cases: 6, onTime: "88%" },
-            ].map((s, idx) => (
-              <div key={idx} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
-                <div>
-                  <p className="font-semibold text-sm text-ink font-sans">{s.name}</p>
-                  <p className="text-xs text-ink-2 font-sans">{s.specialty}</p>
-                </div>
-                <div className="text-right tabular-nums text-xs">
-                  <span className="text-ink font-mono font-semibold">{s.cases} procedures</span>
-                  <p className="text-ok font-mono text-[11px] font-semibold">{s.onTime} on-time</p>
-                </div>
-              </div>
+      {alerts.length > 0 && (
+        <section aria-label="Alerts" className="space-y-3">
+          <h2 className="text-sm font-medium text-ink-2">Safety alerts raised today</h2>
+          <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            {alerts.slice(0, 12).map((a) => (
+              <li key={a.id} className="flex flex-wrap items-baseline gap-3 px-4 py-2.5 text-sm">
+                <span className={cn("w-16 shrink-0 text-xs font-medium", a.severity === "critical" ? "text-critical" : a.severity === "warning" ? "text-warn-ink" : "text-ink-3")}>{a.severity}</span>
+                <span className="min-w-0 flex-1">{a.title}<span className="block text-xs text-ink-3">{patientById(cases.find((c) => c.id === a.caseId)?.patientId ?? "")?.name} · {a.status}{a.ackReason ? ` · reason: “${a.ackReason}”` : ""}</span></span>
+              </li>
             ))}
-          </div>
-        </div>
-
-        {/* Documentation Audit */}
-        <div className="rounded-xl bg-surface border border-line p-6 space-y-4">
-          <div>
-            <p className="text-xs font-medium text-ink-2">Compliance</p>
-            <h3 className="font-display text-xl text-ink mt-0.5">Operative Documentation Audit</h3>
-          </div>
-          <div className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
-              <div className="flex justify-between">
-                <span className="text-ink-2 font-sans">Notes completed same-day</span>
-                <span className="tabular-nums font-mono font-semibold text-ok">94.2%</span>
-              </div>
-              <Progress value={94.2} className="h-2" tone="teal" />
-            </div>
-
-            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
-              <div className="flex justify-between">
-                <span className="text-ink-2 font-sans">Checklist sign-in adherence</span>
-                <span className="tabular-nums font-mono font-semibold text-ok">100.0%</span>
-              </div>
-              <Progress value={100} className="h-2" tone="teal" />
-            </div>
-
-            <div className="p-4 rounded-xl bg-inset border border-line space-y-2">
-              <div className="flex justify-between">
-                <span className="text-ink-2 font-sans">Event verification rate</span>
-                <span className="tabular-nums font-mono font-semibold text-warn">92.5%</span>
-              </div>
-              <Progress value={92.5} className="h-2" tone="warning" />
-            </div>
-          </div>
-        </div>
-      </div>
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

@@ -236,8 +236,8 @@ export default function CaseDetailPage() {
           <div className="rounded-xl bg-surface p-6 border border-line space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-xl text-ink">WHO Surgical Safety Checklist</h3>
-                <p className="text-xs text-ink-2 mt-0.5 font-sans">Sign-in verification: {completedChecks} of {surgicalCase.checklist.length} items checked ({checklistPercent}%).</p>
+                <h3 className="font-display text-xl text-ink">Pre-op checklist</h3>
+                <p className="text-xs text-ink-2 mt-0.5 font-sans">Pre-op checks: {completedChecks} of {surgicalCase.checklist.length} items checked ({checklistPercent}%).</p>
               </div>
               {missingRequired > 0 ? (
                 <Badge variant="warning" dot>

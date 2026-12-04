@@ -413,7 +413,7 @@ export interface Tray {
 }
 export interface WhoChecklist {
   caseId: string;
-  kind: "time_out" | "sign_out";
+  kind: "sign_in" | "time_out" | "sign_out";
   answers: Record<string, { value: boolean | string; by: string; at: string }>;
   completedBy?: string;
   completedAt?: string;

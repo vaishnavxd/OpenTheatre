@@ -1,7 +1,8 @@
 // Drug table for the safety rules. Hackathon prototype values: NOT clinical guidance, needs pharmacist review before real use.
 export type DrugClass =
   | "penicillin" | "cephalosporin" | "beta_lactam" | "glycopeptide" | "lincosamide" | "aminoglycoside" | "nsaid" | "opioid"
-  | "sulfonamide" | "antifibrinolytic" | "local_anaesthetic" | "anaesthetic" | "antiemetic" | "steroid" | "analgesic" | "anticoagulant";
+  | "sulfonamide" | "antifibrinolytic" | "local_anaesthetic" | "anaesthetic" | "antiemetic" | "steroid" | "analgesic" | "anticoagulant"
+  | "nitroimidazole" | "sedative";
 export type Unit = "mg" | "g" | "mcg" | "units" | "ml";
 
 export interface DrugInfo {
@@ -27,17 +28,22 @@ export const DRUGS: DrugInfo[] = [
   d("vancomycin", ["vanc", "vanco"], ["glycopeptide"], 15, 15, "mg", 2000, { prophylaxis: { windowMin: [60, 120] } }),
   d("clindamycin", [], ["lincosamide"], 600, 900, "mg", 900, { prophylaxis: { windowMin: [0, 60], redoseMin: 360 } }),
   d("gentamicin", [], ["aminoglycoside"], 5, 5, "mg", 500, { prophylaxis: { windowMin: [0, 60] } }),
+  d("metronidazole", ["flagyl", "metrogyl"], ["nitroimidazole"], 500, 500, "mg", 1500, { prophylaxis: { windowMin: [0, 60] } }),
   d("tranexamic acid", ["txa", "cyklokapron"], ["antifibrinolytic"], 1000, 1000, "mg", 2000),
   d("fentanyl", [], ["opioid"], 25, 200, "mcg", 500),
   d("morphine", [], ["opioid"], 2, 10, "mg", 15),
   d("propofol", ["diprivan"], ["anaesthetic"], 50, 200, "mg", 300),
   d("bupivacaine", ["marcaine"], ["local_anaesthetic"], 10, 150, "mg", 175),
+  d("ropivacaine", ["naropin"], ["local_anaesthetic"], 20, 200, "mg", 300),
+  d("midazolam", ["versed"], ["sedative"], 1, 2, "mg", 10),
   d("ondansetron", ["zofran"], ["antiemetic"], 4, 8, "mg", 8),
   d("dexamethasone", [], ["steroid"], 4, 8, "mg", 10),
   d("paracetamol", ["acetaminophen", "perfalgan"], ["analgesic"], 1000, 1000, "mg", 1000),
   d("ketorolac", ["toradol"], ["nsaid"], 15, 30, "mg", 30),
+  d("diclofenac", ["voveran", "voltaren"], ["nsaid"], 50, 75, "mg", 150),
   d("aspirin", ["asa"], ["nsaid"], 75, 300, "mg", 600),
   d("heparin", [], ["anticoagulant"], 5000, 5000, "units", 5000),
+  d("enoxaparin", ["clexane", "lovenox"], ["anticoagulant"], 20, 40, "mg", 150),
 ];
 // per-kg drugs
 DRUGS.find((x) => x.name === "vancomycin")!.typical.perKg = true;

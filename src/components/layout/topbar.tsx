@@ -33,7 +33,7 @@ const LABELS: Record<string, string> = {
   assistant: "Tara",
   "event-timeline": "Event Timeline",
   documentation: "Documentation",
-  reports: "Reports",
+  reports: "Quality and safety",
   settings: "Settings",
   new: "New",
   login: "Sign In",
