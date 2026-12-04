@@ -187,20 +187,20 @@ All synthetic. At the demo's start (08:30) three operations are running, each at
 
 # Future Plans
 
-1. **Swab and Needle Tracking:** Add swab and needle counting to the nurse's phone, with the same End Case safety checks used for surgical instruments, ensuring the complete WHO surgical count is covered.
+1. **Swab and Needle Tracking:** Introduce a swab and needle counting feature on the nurse's mobile device. It will follow the same End Case safety checks as surgical instruments to ensure all items are accounted for before completing surgery.
 
-2. **Proactive Alerts from Tara:** Enable Tara to independently identify and alert the surgical team about important events, such as upcoming antibiotic doses, tourniquet time limits, allergy-related medication risks, and incorrect implant sizes.
+2. **Smart Alerts from Tara:** Enable Tara to automatically monitor important surgical events and notify the team about upcoming antibiotic doses, tourniquet time limits, allergy-related medication risks, and incorrect implant sizes.
 
-3. **AI-Powered Vitals Monitoring:** Integrate a smart vitals monitor that detects unusual trends and connects them with surgical events. For example, it could alert the team if blood pressure drops significantly after cementing.
+3. **AI-Based Vital Signs Monitoring:** Integrate an intelligent monitoring system that tracks patient vital signs and identifies unusual changes. For example, it can alert the surgical team if the patient's blood pressure drops after bone cementing.
 
-4. **Automated Post-Surgery Handover:** Generate a complete handover package after End Case, including a spoken SBAR report for the recovery team, allergy-aware draft post-operative orders, and an easy-to-understand family summary in Hindi or Marathi.
+4. **Automated Post-Surgery Handover:** Generate a complete handover report after End Case. This will include a spoken SBAR report for the recovery team, allergy-aware draft post-operative orders, and a simple family update in Hindi or Marathi.
 
-5. **AI-Based Blood Loss Estimation:** Estimate blood loss using swab and suction records, with reminders for relevant repeat medication doses when clinically indicated.
+5. **AI-Based Blood Loss Estimation:** Develop a system that estimates blood loss using swab counts and suction records. It can also remind the team about repeat medication doses when required.
 
-6. **Hospital System Integration:** Connect with hospital information systems using HL7 FHIR, allowing patient details, treatment plans, and signed clinical notes to be transferred automatically.
+6. **Hospital System Integration:** Connect the platform with hospital management systems using HL7 FHIR standards. This will allow patient information, treatment plans, and signed clinical notes to be shared automatically.
 
-7. **Advanced Instrument Recognition:** Use AI-based shape recognition to identify and track even untagged surgical instruments, supported by a camera installed in each operating theatre.
+7. **Advanced Surgical Instrument Recognition:** Use AI-based image and shape recognition to identify and track surgical instruments, including those without tags. Cameras installed in operating theatres will support this process.
 
-8. **Multilingual Voice Support:** Introduce voice-based interaction in Indian languages, making it easier for healthcare professionals to give instructions, ask questions, and create notes.
+8. **Multilingual Voice Assistance:** Add voice-based interaction in Indian languages so healthcare professionals can give commands, ask questions, and prepare clinical notes using their preferred language.
 
-9. **Clinical Validation and Data Security:** Build a pharmacist-verified medication database and conduct clinical pilot testing with real operating theatre teams while ensuring patient data is handled in compliance with India's Digital Personal Data Protection Act.
+9. **Clinical Testing and Data Security:** Develop a pharmacist-verified medication database and test the system with real operating theatre teams. Ensure that all patient information is handled securely and follows India's Digital Personal Data Protection Act (DPDP Act).
