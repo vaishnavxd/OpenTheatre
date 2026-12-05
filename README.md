@@ -204,3 +204,4 @@ All synthetic. At the demo's start (08:30) three operations are running, each at
 8. **Multilingual Voice Assistance:** Add voice-based interaction in Indian languages so healthcare professionals can give commands, ask questions, and prepare clinical notes using their preferred language.
 
 9. **Clinical Testing and Data Security:** Develop a pharmacist-verified medication database and test the system with real operating theatre teams. Ensure that all patient information is handled securely and follows India's Digital Personal Data Protection Act (DPDP Act).
+10. # umm 
