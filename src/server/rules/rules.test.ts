@@ -176,6 +176,21 @@ test("timer phrases start and stop timers without the AI", async () => {
   assert.equal(k("Knife to skin"), "incision:start");
   assert.equal(k("Can I have the saw"), "none");
   assert.equal(k("Anaesthesia only plan reviewed"), "none");
+  // asked by name, without the real equipment
+  assert.equal(k("turn on the tourniquet timer"), "tourniquet:start");
+  assert.equal(k("Turn off the tourniquet timer"), "tourniquet:stop");
+  assert.equal(k("switch the tourniquet clock off"), "tourniquet:stop");
+  assert.equal(k("start the anesthesia timer"), "anaesthesia:start");
+  assert.equal(k("turn on anaesthesia timer"), "anaesthesia:start");
+  assert.equal(k("stop the anaesthesia timer"), "anaesthesia:stop");
+  assert.equal(k("turn off the anesthesia clock"), "anaesthesia:stop");
+  assert.equal(k("start the incision timer"), "incision:start");
+  assert.equal(k("stop the incision timer"), "incision:stop");
+  assert.equal(k("tourniquet timer on"), "tourniquet:start");
+  // questions never start or stop a clock
+  assert.equal(k("is the tourniquet on?"), "none");
+  assert.equal(k("is the tourniquet timer running"), "none");
+  assert.equal(k("how long since anaesthesia started"), "none");
 });
 
 test("Tara, note ...: dictations are told apart from questions", async () => {

@@ -56,6 +56,12 @@ export async function ask(caseId: string, question: string, actor?: Actor): Prom
   // "Tara, tourniquet on" / "Tara, spinal going in": a clock command, done at once like the buttons
   const clock = timerFrom(question);
   if (clock && actor) {
+    const running = repo.caseTimers(db(), caseId).some((x) => x.kind === clock.timer.kind && x.startedAt && !x.stoppedAt);
+    const name = clock.timer.kind;
+    if (running === (clock.timer.action === "start")) {
+      const msg = running ? `The ${name} clock is already running.` : `The ${name} clock isn't running.`;
+      return { found: false, answer: msg, spoken: msg, sources: [], ms: Date.now() - t0 };
+    }
     const { event } = await timerAction(actor, caseId, clock.timer.kind, clock.timer.action);
     return { found: true, answer: `${clock.description}. Clock ${clock.timer.action === "start" ? "started" : "stopped"}.`, spoken: `${clock.description}.`, sources: [{ kind: "event", id: `event:${event.id}`, label: clock.description }], ms: Date.now() - t0 };
   }
