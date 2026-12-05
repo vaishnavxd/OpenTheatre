@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import type { Actor, AskResult } from "@/types";
-import { addEvent } from "../services";
+import { addEvent, timerAction } from "../services";
+import { timerFrom } from "../rules/timers";
 import { dictation, unprofessional } from "../rules/dictation";
 import { splitWake } from "@/lib/wake";
 import { db } from "../db";
@@ -51,6 +52,12 @@ export async function ask(caseId: string, question: string, actor?: Actor): Prom
     if (unprofessional(note)) return { found: false, answer: "I can't put that in the patient's record. Please say it in clinical terms.", spoken: "I can't put that in the record. Please say it in clinical terms.", sources: [], ms: Date.now() - t0 };
     const { event } = await addEvent(actor, caseId, { category: "note", description: note, source: "manual", transcript: question });
     return { found: true, answer: `Noted: ${note}`, spoken: "Noted.", sources: [{ kind: "event", id: `event:${event.id}`, label: "Surgeon's note" }], ms: Date.now() - t0 };
+  }
+  // "Tara, tourniquet on" / "Tara, spinal going in": a clock command, done at once like the buttons
+  const clock = timerFrom(question);
+  if (clock && actor) {
+    const { event } = await timerAction(actor, caseId, clock.timer.kind, clock.timer.action);
+    return { found: true, answer: `${clock.description}. Clock ${clock.timer.action === "start" ? "started" : "stopped"}.`, spoken: `${clock.description}.`, sources: [{ kind: "event", id: `event:${event.id}`, label: clock.description }], ms: Date.now() - t0 };
   }
   const { text, sources } = buildRecord(db(), caseId);
   // Common questions (allergies, tourniquet, planned sizes, step, antibiotic) are answered by rules in milliseconds;
