@@ -620,7 +620,7 @@ export async function resetDemo() {
 export function saveDraftNote(actor: Actor, noteId: string, sections: NoteSection[], flags: NoteFlag[]) {
   return write(["notes"], (d) => {
     const before = repo.getNote(d, noteId) ?? notFound("Note", noteId);
-    const note: OperativeNote = { ...before, sections, checkFlags: flags, status: "draft", generatedAt: iso(d), updatedAt: iso(d), author: "OT Copilot draft" };
+    const note: OperativeNote = { ...before, sections, checkFlags: flags, status: "draft", generatedAt: iso(d), updatedAt: iso(d), author: "OpenTheatre draft" };
     repo.saveNote(d, note);
     audit(d, actor, "note.draft", "note", noteId, undefined, { flags: flags.length });
     return { note, caseId: before.caseId };

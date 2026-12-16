@@ -4,8 +4,8 @@ import { AppProviders } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "OT Copilot · Theatre console",
-    template: "%s · OT Copilot",
+    default: "OpenTheatre · Theatre console",
+    template: "%s · OpenTheatre",
   },
   description:
     "An operating theatre assistant that knows the patient and the plan, follows the procedure, answers the team’s questions and drafts the operative note.",

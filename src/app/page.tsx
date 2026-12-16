@@ -13,9 +13,9 @@ import { Workflow } from "@/components/landing/workflow";
 import { SiteNav } from "@/components/landing/site-nav";
 
 export const metadata: Metadata = {
-  title: { absolute: "OT Copilot · The operating theatre assistant" },
+  title: { absolute: "OpenTheatre · The operating theatre assistant" },
   description:
-    "OT Copilot knows the patient and the surgical plan, follows the procedure through camera and microphone, answers the team's questions, and drafts the operative note at closure.",
+    "OpenTheatre knows the patient and the surgical plan, follows the procedure through camera and microphone, answers the team's questions, and drafts the operative note at closure.",
 };
 
 const EXCHANGES = [
@@ -195,7 +195,7 @@ export default function LandingPage() {
             </TextEffect>
             <InView delay={0.45}>
               <p className="mt-6 max-w-[52ch] text-[17px] leading-relaxed text-ink-2">
-                OT Copilot comes into the case with the patient&rsquo;s history and the surgical plan. It follows the
+                OpenTheatre comes into the case with the patient&rsquo;s history and the surgical plan. It follows the
                 procedure through the room&rsquo;s camera and microphone, answers the team&rsquo;s questions out loud, and
                 drafts the operative note when the case closes.
               </p>

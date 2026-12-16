@@ -80,7 +80,7 @@ export function CaseTimeline() {
         viewBox="0 0 1000 290"
         className="block min-w-[760px]"
         role="img"
-        aria-label="Timeline of one knee replacement. Recorded the usual way, only four of eleven events make it into the note, which is written at 15:30. With OT Copilot, all eleven are captured and a draft note is ready at 11:46."
+        aria-label="Timeline of one knee replacement. Recorded the usual way, only four of eleven events make it into the note, which is written at 15:30. With OpenTheatre, all eleven are captured and a draft note is ready at 11:46."
       >
         <style>{`.tl-tick{transform-box:fill-box;transform-origin:center}`}</style>
 
@@ -102,7 +102,7 @@ export function CaseTimeline() {
           4 of 11 events in the note
         </text>
         <text x={24} y={ROW_B - 6} className="fill-ink" fontSize="13" fontWeight="500">
-          With OT Copilot
+          With OpenTheatre
         </text>
         <text x={24} y={ROW_B + 12} className="fill-ink-3" fontSize="11">
           11 of 11 events captured

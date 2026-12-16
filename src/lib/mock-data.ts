@@ -87,6 +87,28 @@ export const seedPatients: Patient[] = [
     documents: [],
     updatedAt: at(-1, "18:10"),
   },
+  {
+    id: "PT-2005", name: "Vikram Rathod", dob: "1978-04-11", gender: "Male", bloodGroup: "B+", weightKg: 82, mrn: "DEMO-2005",
+    phone: "+91 98230 02005", email: "v.rathod@example-demo.org", status: "admitted",
+    allergies: [{ id: "AL-25", allergen: "Latex", severity: "moderate", reaction: "Contact dermatitis", notedAt: "2017-08-19" }],
+    conditions: [{ id: "CD-27", name: "Right inguinal hernia (reducible)", diagnosedAt: "2026-08-05", status: "managed" }],
+    medications: [],
+    medicalHistory: "48-year-old man with an 8-month reducible right inguinal swelling, worse on lifting. Latex causes contact dermatitis: latex-free theatre. No other illness.",
+    pastSurgeries: [],
+    documents: [{ id: "DOC-25", name: "Groin-ultrasound-2026-08-05.pdf", uploadedAt: at(-109, "09:40"), sizeKb: 610, status: "verified", extractedSummary: "Right indirect inguinal hernia with a 2.1 cm neck, contents reducible. Left side normal." }],
+    updatedAt: at(-1, "16:30"),
+  },
+  {
+    id: "PT-2006", name: "Sneha Deshpande", dob: "1988-12-03", gender: "Female", bloodGroup: "A-", weightKg: 58, mrn: "DEMO-2006",
+    phone: "+91 98500 02006", email: "s.deshpande@example-demo.org", status: "admitted",
+    allergies: [{ id: "AL-26", allergen: "Sulfonamides", severity: "moderate", reaction: "Rash", notedAt: "2012-03-27" }],
+    conditions: [{ id: "CD-28", name: "Closed fracture, left distal radius (dorsally displaced)", diagnosedAt: "2026-11-20", status: "monitoring" }],
+    medications: [],
+    medicalHistory: "37-year-old woman who fell on her outstretched left hand on 20 November. Closed, dorsally displaced distal radius fracture; hand neurovascularly intact. Sulfonamide rash. Fasting from midnight.",
+    pastSurgeries: [],
+    documents: [{ id: "DOC-26", name: "Left-wrist-X-ray-2026-11-20.pdf", uploadedAt: at(-2, "19:15"), sizeKb: 920, status: "verified", extractedSummary: "Extra-articular distal radius fracture, 20° dorsal tilt, 3 mm shortening. Ulnar styloid intact." }],
+    updatedAt: at(-1, "20:05"),
+  },
 ];
 
 export const seedCases: SurgicalCase[] = [
@@ -144,6 +166,36 @@ export const seedCases: SurgicalCase[] = [
     plannedInstruments: [], plannedMedicines: [], plannedImplants: [],
     notes: "Penicillin anaphylaxis: no beta-lactams. Metformin held.",
     status: "scheduled", checklist: done, createdAt: at(-7, "11:00"), estimatedDurationMinutes: 150, priority: "Routine", anesthesiaType: "Spinal with sedation",
+  },
+  {
+    id: "CASE-2404", patientId: "PT-2005", procedure: "Laparoscopic inguinal hernia repair (right, TEP)", scheduledAt: at(0, "10:30"), orRoom: "OR-1",
+    surgeon: "Dr. Kavya Rao", anesthesiologist: "Dr. Farah Siddiqui",
+    team: [
+      { id: "TM-21", name: "Dr. Kavya Rao", role: "Lead surgeon" }, { id: "TM-22", name: "Dr. Siddharth Patil", role: "Assistant surgeon" },
+      { id: "TM-23", name: "Dr. Farah Siddiqui", role: "Anaesthetist" }, { id: "TM-24", name: "Nurse Anjali Menon", role: "Scrub nurse" },
+      { id: "TM-25", name: "Nurse Deepak Yadav", role: "Circulating nurse" },
+    ],
+    plannedInstruments: ["Laparoscopic stack", "Balloon dissector", "5 mm and 10 mm ports", "Atraumatic graspers", "Tacker"],
+    plannedMedicines: ["Cefazolin 2 g IV, before incision", "Ondansetron 4 mg IV", "Paracetamol 1 g IV"],
+    plannedImplants: ["Polypropylene mesh 15 × 15 cm"],
+    planSteps: ["Sign in", "Anaesthesia", "Time out", "Incision", "Preperitoneal space creation", "Hernia sac reduction", "Mesh placement", "Closure and counts", "Sign out"],
+    notes: "Latex allergy: latex-free gloves, catheters and drapes. Day-case pathway.",
+    status: "scheduled", checklist: done, createdAt: at(-6, "14:00"), estimatedDurationMinutes: 75, priority: "Routine", anesthesiaType: "General",
+  },
+  {
+    id: "CASE-2405", patientId: "PT-2006", procedure: "Open reduction and internal fixation, left distal radius (volar plate)", scheduledAt: at(0, "12:30"), orRoom: "OR-5",
+    surgeon: "Dr. Arvind Kulkarni", anesthesiologist: "Dr. Rohan Bhat",
+    team: [
+      { id: "TM-26", name: "Dr. Arvind Kulkarni", role: "Lead surgeon" }, { id: "TM-27", name: "Dr. Neha Joshi", role: "Assistant surgeon" },
+      { id: "TM-28", name: "Dr. Rohan Bhat", role: "Anaesthetist" }, { id: "TM-29", name: "Nurse Kavita Pillai", role: "Scrub nurse" },
+      { id: "TM-30", name: "Nurse Suresh Reddy", role: "Circulating nurse" },
+    ],
+    plannedInstruments: ["Hand table", "Upper-arm tourniquet, 250 mmHg", "Small fragment set", "Drill and depth gauge", "Image intensifier"],
+    plannedMedicines: ["Cefazolin 2 g IV, before incision", "Ropivacaine 0.5% 20 ml, brachial plexus block", "Paracetamol 1 g IV"],
+    plannedImplants: ["Volar locking plate, distal radius, left", "2.4 mm locking screws"],
+    planSteps: ["Sign in", "Anaesthesia", "Time out", "Tourniquet on", "Incision", "Fracture reduction", "Plate fixation", "Image intensifier check", "Tourniquet off", "Closure and counts", "Sign out"],
+    notes: "Sulfonamide rash. Supraclavicular block with sedation; arm tourniquet.",
+    status: "scheduled", checklist: done, createdAt: at(-1, "21:00"), estimatedDurationMinutes: 90, priority: "Urgent", anesthesiaType: "Regional block with sedation",
   },
 ];
 

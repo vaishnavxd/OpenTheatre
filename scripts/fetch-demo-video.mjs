@@ -8,7 +8,7 @@ const URL_ = "https://upload.wikimedia.org/wikipedia/commons/5/5c/Coronary_arter
 const OUT = "data/camera/demo.ogv";
 if (existsSync(OUT) && statSync(OUT).size > 20_000_000) { console.log(`${OUT} is already there.`); process.exit(0); }
 mkdirSync("data/camera", { recursive: true });
-const res = await fetch(URL_, { headers: { "User-Agent": "ot-copilot-demo/1.0 (hackathon prototype)" } });
+const res = await fetch(URL_, { headers: { "User-Agent": "opentheatre-demo/1.0" } });
 if (!res.ok) { console.error(`Download failed: HTTP ${res.status}`); process.exit(1); }
 await pipeline(Readable.fromWeb(res.body), createWriteStream(OUT));
 console.log(`Saved ${OUT} (${Math.round(statSync(OUT).size / 1e6)} MB). Credit: MrArifnajafov, CC BY 3.0, Wikimedia Commons.`);

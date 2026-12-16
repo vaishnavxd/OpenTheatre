@@ -275,7 +275,7 @@ export function SidebarContent({
       <Dialog
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="OT Copilot Practitioner Guide"
+        title="OpenTheatre Practitioner Guide"
         description="Keyboard shortcuts and clinical workflow overview."
       >
         <div className="space-y-4 text-xs text-ink-2">

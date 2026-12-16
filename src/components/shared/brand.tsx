@@ -37,7 +37,7 @@ export function Brand({
       {!compact && (
         <span className="min-w-0">
           <span className="block truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
-            OT Copilot
+            OpenTheatre
           </span>
           {subtitle && (
             <span className="mt-0.5 block truncate text-xs text-ink-3">{subtitle}</span>

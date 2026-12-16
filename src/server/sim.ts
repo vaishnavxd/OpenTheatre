@@ -4,7 +4,7 @@ import { db } from "./db";
 import * as repo from "./repo";
 import { addEvent, confirmEvent, saveWhoChecklist, setClock, setSession, tickChecklist, timerAction, resetDemo, setStep } from "./services";
 
-const SIM: Actor = { name: "OT Copilot (simulation)", role: "admin" };
+const SIM: Actor = { name: "OpenTheatre (simulation)", role: "admin" };
 const CASE = "CASE-RK01";
 const g = globalThis as unknown as { __otSim?: ReturnType<typeof setTimeout>[] };
 

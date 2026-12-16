@@ -391,7 +391,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         open={helpOpen}
         onOpenChange={setHelpOpen}
         title="Clinical Operations & System Guide"
-        description="Reference guide for the OT Copilot surgical workspace and ambient intelligence."
+        description="Reference guide for the OpenTheatre surgical workspace and ambient intelligence."
         size="md"
         footer={
           <Button variant="primary" size="sm" onClick={() => setHelpOpen(false)}>
@@ -405,7 +405,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
               Safety Verification Protocol
             </h4>
             <p className="leading-relaxed font-sans text-xs text-ink-2">
-              OT Copilot ambient audio and computer vision signals are strictly classified as unverified drafts until explicitly confirmed by the circulating nurse or lead surgeon. Never use unverified events for clinical discharge.
+              OpenTheatre ambient audio and computer vision signals are strictly classified as unverified drafts until explicitly confirmed by the circulating nurse or lead surgeon. Never use unverified events for clinical discharge.
             </p>
           </div>
 

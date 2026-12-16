@@ -78,7 +78,7 @@ export function LiveCasePanel() {
     <div
       ref={root}
       className="relative w-full overflow-hidden rounded-xl border border-line bg-surface text-left"
-      aria-label="Example of a live case in OT Copilot"
+      aria-label="Example of a live case in OpenTheatre"
     >
       {/* Header */}
       <div data-enter className="flex items-center gap-3 border-b border-line px-4 py-3 opacity-0">

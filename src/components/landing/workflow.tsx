@@ -9,7 +9,7 @@ const STEPS = [
   {
     when: "Before incision",
     title: "Knows the patient and the plan",
-    body: "When the case opens, OT Copilot pulls the patient record from the hospital information system and the surgical plan from pre-operative planning. Allergies, comorbidities, imaging, consent and planned implants are ready before anyone asks.",
+    body: "When the case opens, OpenTheatre pulls the patient record from the hospital information system and the surgical plan from pre-operative planning. Allergies, comorbidities, imaging, consent and planned implants are ready before anyone asks.",
     points: [
       "Allergy and medication conflicts raised at sign-in",
       "Planned implant sizes and instrument sets on hand",
